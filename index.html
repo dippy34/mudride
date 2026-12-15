@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0f12">
+<meta name="description" content="MUDRIDE — a downhill physics rider. Deformable mud, real suspension, ten hand-built trails.">
+<meta name="color-scheme" content="dark">
+<title>MUDRIDE — Downhill Physics Rider</title>
+<link rel="stylesheet" href="src/game/ui.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b0f12'/><circle cx='9' cy='21' r='5.2' fill='none' stroke='%23ff7a1a' stroke-width='2.4'/><circle cx='23' cy='21' r='5.2' fill='none' stroke='%23ff7a1a' stroke-width='2.4'/><path d='M9 21 L15 12 L23 21' fill='none' stroke='%23ffb347' stroke-width='2.2' stroke-linejoin='round'/></svg>">
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="ui"></div>
+  <noscript><div class="nojs">MUDRIDE needs JavaScript and WebGL2.</div></noscript>
+</div>
+<div id="boot"><div class="bl"><span></span></div><p>WARMING THE ENGINE</p></div>
+<script type="module" src="src/main.js"></script>
+<script>
+window.addEventListener('error', (e) => {
+  const b = document.getElementById('boot');
+  if (!b || document.body.classList.contains('ready')) return;
+  b.innerHTML = '<div class="bfail"><h3>Could not start</h3><pre></pre><p>MUDRIDE needs a browser with WebGL2.</p></div>';
+  b.querySelector('pre').textContent = (e.message || 'unknown error') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : '');
+});
+</script>
+</body>
+</html>

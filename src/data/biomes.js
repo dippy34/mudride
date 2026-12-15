@@ -1,0 +1,177 @@
+// ---------------------------------------------------------------------------
+// MUDRIDE — biome palettes (all colours authored here, in linear-ish sRGB)
+// ---------------------------------------------------------------------------
+import { hex2rgb } from '../core/math.js';
+const C = hex2rgb;
+
+export const BIOMES = {
+  forest: {
+    snowPeaks: 0.55,
+    name: 'Pine Hollow',
+    tod: 0.33, cloud: 0.26, fog: 0.30, wind: 0.9,
+    rock: C('#6b6358'), soil: C('#6a4e34'), grass: C('#4d7a3a'),
+    snowCover: 0, detail: 1.0, fringe: 0.19,
+    tint: C('#ffc98e'), tintAmount: 0.12,
+    layers: [
+      { parallax: 0.05, base: 0.30, amp: 0.17, detail: 0.2, col: '#9fb2c0' },
+      { parallax: 0.12, base: 0.18, amp: 0.20, detail: 0.5, col: '#78909f' },
+      { parallax: 0.24, base: 0.04, amp: 0.21, detail: 0.9, col: '#4e6a63' },
+      { parallax: 0.42, base: -0.10, amp: 0.18, detail: 1.4, col: '#2f4a3c' },
+    ],
+    trees: { kind: 'pine', density: 1.0, col: C('#28402c'), colB: C('#3c5c38') },
+    particles: { pollen: 0.5, leaves: 0.3 },
+  },
+  bog: {
+    snowPeaks: 0.1,
+    name: 'Blackwater Bog',
+    tod: 0.46, cloud: 0.92, fog: 0.72, wind: 1.6, rain: 0.75, storm: true,
+    rock: C('#5a5a58'), soil: C('#453325'), grass: C('#5a6b3a'),
+    snowCover: 0, detail: 1.1, fringe: 0.22,
+    tint: C('#8ea0a8'), tintAmount: 0.35, skyExposure: 0.78,
+    layers: [
+      { parallax: 0.06, base: 0.22, amp: 0.10, detail: 0.2, col: '#7c8a92' },
+      { parallax: 0.16, base: 0.10, amp: 0.13, detail: 0.6, col: '#5f6d73' },
+      { parallax: 0.30, base: -0.02, amp: 0.16, detail: 1.1, col: '#3f4a4a' },
+      { parallax: 0.50, base: -0.16, amp: 0.15, detail: 1.5, col: '#27302e' },
+    ],
+    trees: { kind: 'dead', density: 0.8, col: C('#2a241e'), colB: C('#3a3128') },
+    particles: { mist: 1.0 },
+  },
+  alpine: {
+    snowPeaks: 1.0,
+    name: 'Granite Spine',
+    tod: 0.52, cloud: 0.25, fog: 0.3, wind: 1.3, snow: 0.35,
+    rock: C('#7d8390'), soil: C('#5c5245'), grass: C('#6b7a4a'),
+    snowCover: 0.55, snowLine: 0.12, detail: 0.9, fringe: 0.12,
+    tint: C('#bcd4f0'), tintAmount: 0.22,
+    layers: [
+      { parallax: 0.04, base: 0.34, amp: 0.26, detail: 0.3, col: '#aec4dd' },
+      { parallax: 0.11, base: 0.20, amp: 0.30, detail: 0.7, col: '#8aa2bd' },
+      { parallax: 0.22, base: 0.04, amp: 0.28, detail: 1.1, col: '#67798f' },
+      { parallax: 0.40, base: -0.12, amp: 0.24, detail: 1.5, col: '#48545f' },
+    ],
+    trees: { kind: 'pine', density: 0.5, col: C('#1f3326'), colB: C('#2e4433') },
+    particles: { snow: 1.0 },
+  },
+  canyon: {
+    snowPeaks: 0.0,
+    name: 'Red Mesa',
+    tod: 0.74, cloud: 0.18, fog: 0.34, wind: 1.1,
+    rock: C('#a5563a'), soil: C('#8a4f31'), grass: C('#7c7a42'),
+    snowCover: 0, detail: 0.85, fringe: 0.09,
+    tint: C('#ff9c5c'), tintAmount: 0.30,
+    layers: [
+      { parallax: 0.05, base: 0.26, amp: 0.20, detail: 0.3, col: '#d9a287' },
+      { parallax: 0.13, base: 0.12, amp: 0.23, detail: 0.7, col: '#b87a5e' },
+      { parallax: 0.26, base: -0.02, amp: 0.25, detail: 1.2, col: '#8f5240' },
+      { parallax: 0.46, base: -0.16, amp: 0.20, detail: 1.6, col: '#5e332a' },
+    ],
+    trees: { kind: 'cactus', density: 0.35, col: C('#3f5b35'), colB: C('#52713f') },
+    particles: { dust: 1.0 },
+  },
+  harbor: {
+    snowPeaks: 0.0,
+    name: 'Rust Harbour',
+    tod: 0.90, cloud: 0.48, fog: 0.5, wind: 1.2, rain: 0.25,
+    rock: C('#4e5257'), soil: C('#4a4238'), grass: C('#48563a'),
+    snowCover: 0, detail: 1.15, fringe: 0.13,
+    tint: C('#4a5c8a'), tintAmount: 0.3, skyExposure: 0.9,
+    layers: [
+      { parallax: 0.06, base: 0.20, amp: 0.08, detail: 0.2, col: '#39465c' },
+      { parallax: 0.15, base: 0.11, amp: 0.10, detail: 0.5, col: '#2c374a' },
+      { parallax: 0.30, base: 0.0, amp: 0.13, detail: 1.1, col: '#1f2834' },
+      { parallax: 0.52, base: -0.14, amp: 0.12, detail: 1.6, col: '#151b24' },
+    ],
+    trees: { kind: 'crane', density: 0.5, col: C('#5a3a28'), colB: C('#7a4e30') },
+    particles: { rain: 0.5, spark: 0.4 },
+    night: true,
+  },
+  volcano: {
+    snowPeaks: 0.0,
+    name: 'Ashfall Ridge',
+    tod: 0.17, cloud: 0.70, fog: 0.60, wind: 1.5,
+    rock: C('#3c3634'), soil: C('#2e2724'), grass: C('#55482c'),
+    snowCover: 0, detail: 1.0, fringe: 0.1,
+    tint: C('#ff6a33'), tintAmount: 0.42, skyExposure: 0.95,
+    layers: [
+      { parallax: 0.05, base: 0.30, amp: 0.24, detail: 0.4, col: '#6c4038' },
+      { parallax: 0.13, base: 0.16, amp: 0.26, detail: 0.8, col: '#4d2c28' },
+      { parallax: 0.27, base: 0.0, amp: 0.26, detail: 1.2, col: '#33201e' },
+      { parallax: 0.47, base: -0.15, amp: 0.22, detail: 1.6, col: '#1d1413' },
+    ],
+    trees: { kind: 'dead', density: 0.4, col: C('#24201e'), colB: C('#332c28') },
+    particles: { ash: 1.0, ember: 0.7 },
+  },
+  tundra: {
+    snowPeaks: 1.0,
+    name: 'Aurora Flats',
+    tod: 0.03, cloud: 0.20, fog: 0.38, wind: 1.4, snow: 0.6, aurora: 1,
+    rock: C('#5e6675'), soil: C('#4a4a52'), grass: C('#55604a'),
+    snowCover: 0.85, snowLine: 0.05, detail: 0.85, fringe: 0.1,
+    tint: C('#5a78c0'), tintAmount: 0.3,
+    snowColHex: '#dce8ff',
+    layers: [
+      { parallax: 0.04, base: 0.30, amp: 0.18, detail: 0.3, col: '#39507a' },
+      { parallax: 0.12, base: 0.16, amp: 0.20, detail: 0.6, col: '#2a3c5e' },
+      { parallax: 0.25, base: 0.01, amp: 0.22, detail: 1.0, col: '#1e2c45' },
+      { parallax: 0.45, base: -0.14, amp: 0.18, detail: 1.5, col: '#141e30' },
+    ],
+    trees: { kind: 'pine', density: 0.3, col: C('#15241d'), colB: C('#1e3027') },
+    particles: { snow: 1.3 },
+  },
+  jungle: {
+    snowPeaks: 0.0,
+    name: 'Monsoon Cut',
+    tod: 0.40, cloud: 0.80, fog: 0.68, wind: 1.0, rain: 0.95, storm: true,
+    rock: C('#5c5a48'), soil: C('#5a3c22'), grass: C('#3f7a2e'),
+    snowCover: 0, detail: 1.2, fringe: 0.26,
+    tint: C('#7fae92'), tintAmount: 0.28, skyExposure: 0.85,
+    layers: [
+      { parallax: 0.06, base: 0.26, amp: 0.14, detail: 0.3, col: '#8fb0a4' },
+      { parallax: 0.15, base: 0.14, amp: 0.17, detail: 0.7, col: '#618a74' },
+      { parallax: 0.29, base: 0.0, amp: 0.20, detail: 1.2, col: '#3c6450' },
+      { parallax: 0.50, base: -0.14, amp: 0.18, detail: 1.6, col: '#234534' },
+    ],
+    trees: { kind: 'palm', density: 1.2, col: C('#1d4426'), colB: C('#2d5c31') },
+    particles: { rain: 1.2, mist: 0.6 },
+  },
+  dunes: {
+    snowPeaks: 0.0,
+    name: 'Sunset Dunes',
+    tod: 0.78, cloud: 0.12, fog: 0.3, wind: 1.6,
+    rock: C('#9a7a52'), soil: C('#b99a62'), grass: C('#9a9a52'),
+    snowCover: 0, detail: 0.8, fringe: 0.06,
+    tint: C('#ff8f4a'), tintAmount: 0.34,
+    layers: [
+      { parallax: 0.05, base: 0.24, amp: 0.12, detail: 0.2, col: '#e0a878' },
+      { parallax: 0.13, base: 0.13, amp: 0.14, detail: 0.5, col: '#c08456' },
+      { parallax: 0.27, base: 0.0, amp: 0.16, detail: 0.9, col: '#96603c' },
+      { parallax: 0.47, base: -0.14, amp: 0.14, detail: 1.3, col: '#653c28' },
+    ],
+    trees: { kind: 'cactus', density: 0.2, col: C('#4a5c35'), colB: C('#5e7240') },
+    particles: { dust: 1.4 },
+  },
+  neon: {
+    snowPeaks: 0.0,
+    name: 'Neon Underpass',
+    tod: 0.96, cloud: 0.55, fog: 0.55, wind: 0.8, rain: 0.6,
+    rock: C('#3a3a46'), soil: C('#2e2e38'), grass: C('#3a4a44'),
+    snowCover: 0, detail: 1.2, fringe: 0.08,
+    tint: C('#8a4aff'), tintAmount: 0.4, skyExposure: 0.8,
+    layers: [
+      { parallax: 0.06, base: 0.24, amp: 0.10, detail: 0.3, col: '#3b2f5e' },
+      { parallax: 0.15, base: 0.14, amp: 0.12, detail: 0.6, col: '#2a2246' },
+      { parallax: 0.30, base: 0.01, amp: 0.15, detail: 1.1, col: '#1c1830' },
+      { parallax: 0.52, base: -0.14, amp: 0.13, detail: 1.6, col: '#120f20' },
+    ],
+    trees: { kind: 'pylon', density: 0.6, col: C('#2a2a36'), colB: C('#3a3a4a') },
+    particles: { rain: 0.9, spark: 0.6 },
+    night: true,
+  },
+};
+
+for (const k in BIOMES) {
+  const b = BIOMES[k];
+  b.id = k;
+  if (b.snowColHex) b.snowCol = C(b.snowColHex);
+}

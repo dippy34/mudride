@@ -1,0 +1,13 @@
+{
+  "name": "mudride",
+  "version": "1.0.0",
+  "description": "A downhill physics rider for the browser. WebGL2, zero dependencies.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "build": "node tools/build.mjs",
+    "check": "node tools/check.mjs"
+  }
+}
