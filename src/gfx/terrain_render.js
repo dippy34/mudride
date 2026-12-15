@@ -236,7 +236,11 @@ void main(){
     vec3 sub = mix(uSoilTint * 0.38, uRockTint * 0.60, sat(bandN * 1.5 - 0.1));
     float band = sin(vPos.y * 3.2 + bandN * 5.0) * 0.5 + 0.5;
     float band2 = sin(vPos.y * 11.0 + bandN * 9.0) * 0.5 + 0.5;
-    sub *= 0.60 + band * 0.55 + band2 * 0.12;
+    // vertical erosion channels down the face, which is what stops a tall
+    // cut from reading as one flat sheet of colour
+    float flute = fbm(vec2(vPos.x * 5.5 + 41.0, vPos.y * 0.35), 3);
+    sub *= 0.52 + band * 0.62 + band2 * 0.16;
+    sub *= 0.82 + flute * 0.42;
     // pebble seams and roots near the top of the cut
     float roots = sat(fbm(vPos * vec2(5.0, 9.0) + 71.0, 3) * 1.8 - 0.9) * (1.0 - t);
     sub = mix(sub, uSoilTint * 0.3, roots * 0.6);
@@ -294,7 +298,11 @@ void main(){
     // Added straight to the colour it blew the snow out to flat white.
     vec3 beam = uLampCol * cone * atten * (0.18 + lam * 0.9);
     col += albedo * beam * (1.0 - sat(depth * 0.5) * 0.45);
-    col += beam * wetness * 0.35;   // wet ground throws it back at the camera
+    // Run only through the albedo, the beam lit nothing at all on the dark
+    // wet ground of the harbour trail. A small term that does not depend on
+    // albedo keeps the cone visible whatever it lands on, and wet ground
+    // throws more of it straight back at the camera.
+    col += beam * (0.12 + wetness * 0.34);
   }
 
   // rim light along the top edge: catches the sun and separates from the sky

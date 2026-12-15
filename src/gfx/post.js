@@ -81,7 +81,12 @@ void main(){
     uv -= dir;
     vec3 s = texture(uTex, uv).rgb;
     // only very bright pixels contribute
-    s *= sat(luma(s) - 0.65);
+    s *= sat(luma(s) - 0.80);
+    // Shafts come from the sun, not from any bright thing on the screen.
+    // Without this an emissive checkpoint flag smeared a green beam clean
+    // across the frame along its own line to the sun.
+    vec2 ds = uv - uSunUV;
+    s *= exp(-dot(ds, ds) * 9.0);
     acc += s * illum * uWeight;
     illum *= uDecay;
   }
