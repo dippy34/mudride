@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
+    "build:artifact": "tsc --noEmit && vite build --mode artifact",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "node tests/run.mjs sim && node tests/run.mjs autoride all",

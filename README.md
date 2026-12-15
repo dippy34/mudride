@@ -16,6 +16,8 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # static build in dist/ (relative paths, works from any folder or host)
 npm run preview    # serve the build
+npm run build:artifact  # smaller build in dist-artifact/ that loads three.js, postprocessing,
+                        # n8ao and the fonts from public CDNs instead of bundling them
 ```
 
 It needs a browser with WebGL 2. A desktop GPU is recommended for High/Ultra. The game starts on
