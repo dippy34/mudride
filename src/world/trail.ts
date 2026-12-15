@@ -30,9 +30,11 @@ export interface TrailDef {
   maxClimb?: number;
   surface?: SurfaceMat;
   /** Sections that are built from timber rather than carved (s ranges). */
-  wood?: { from: number; to: number; height?: number; width?: number; ramp?: number }[];
+  wood?: { from: number; to: number; height?: number; width?: number; ramp?: number; drop?: boolean }[];
   /** Skip carving the terrain (e.g. a line drawn over a deck). */
   noCarve?: boolean;
+  /** Routing line only (progress, minimap, coins): not painted on the ground. */
+  hidden?: boolean;
   /** Extra trail-mask spread / dirt look. */
   dirtiness?: number;
 }
@@ -442,10 +444,11 @@ export class Trail {
     for (const w of this.def.wood ?? []) {
       const h = w.height ?? 1.2;
       const ramp = w.ramp ?? 4;
+      const rampOut = w.drop ? 0.3 : ramp; // a drop exit ends the deck abruptly
       for (let i = 0; i < this.n; i++) {
         const s = i * DS;
         if (s < w.from || s > w.to) continue;
-        const e = Math.min(1, (s - w.from) / ramp, (w.to - s) / ramp);
+        const e = Math.min(1, (s - w.from) / ramp, (w.to - s) / rampOut);
         this.woodH[i] = Math.max(this.woodH[i], 0.05 + h * smoothstep(0, 1, e));
       }
       if (w.width) this.applyRange(this.width, w.from, w.to, w.width, 1);

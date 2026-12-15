@@ -244,7 +244,7 @@ export async function buildWorld(def: CourseDef, progress: (p: number, label: st
       // masks
       const edgeNoise = n.n2(x * 0.35, z * 0.35) * 0.45 * dirtiness;
       const dirt = (1 - smoothstep(half - 0.35, half + 0.45 + edgeNoise, ad)) * endFade * (wood > 0.25 ? 0.3 : 1);
-      const mk = Math.round(dirt * 255);
+      const mk = t.def.hidden ? 0 : Math.round(dirt * 255);
       if (mk > hf.trail[k]) hf.trail[k] = mk;
       const clr = Math.round((1 - smoothstep(half + 1.2, half + 3.5, ad)) * endFade * 255);
       if (clr > hf.clear[k]) hf.clear[k] = clr;
