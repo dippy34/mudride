@@ -143,7 +143,10 @@ void main(){
 
   // --- chromatic aberration ----------------------------------------------
   if (uChroma > 0.001){
-    float amt = uChroma * (0.0012 + dot(cuv, cuv) * 0.0075);
+    // keep this to a fringe. At the old strength a tree near the edge of a
+    // 1280-wide frame split into separate red and blue copies four pixels
+    // apart, which reads as a broken renderer rather than a lens.
+    float amt = uChroma * (0.0003 + dot(cuv, cuv) * 0.0024);
     vec2 d = normalize(cuv + 1e-6) * amt;
     col.r = sampleScene(uv + d).r;
     col.b = sampleScene(uv - d).b;
@@ -166,7 +169,11 @@ void main(){
     float a = 0.0;
     for (int i = 0; i < 3; i++){
       float fi = float(i);
-      vec2 p = vec2(uv.x * (26.0 + fi * 14.0), uv.y * (7.0 + fi * 3.0) - uTime * (1.6 + fi * 0.8));
+      // Seven cells down the frame made every streak a hundred pixels long,
+      // which reads as a scratch on the lens, not as rain. Shorter cells and
+      // a shear so the fall is not dead vertical.
+      vec2 p = vec2(uv.x * (30.0 + fi * 16.0) + uv.y * 3.4,
+                    uv.y * (21.0 + fi * 8.0) - uTime * (5.0 + fi * 2.4));
       vec2 id = floor(p);
       vec2 f = fract(p);
       vec3 h = hash32(id + fi * 7.0);

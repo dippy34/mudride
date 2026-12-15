@@ -179,8 +179,11 @@ export class VFX {
       if (v > 7) {
         this.p.spawn({
           x: e.x, y: e.y + 0.05, vx: 0, vy: 0, type: PT.RING,
-          col: mixc(biome.soil, [1, 1, 1], 0.5), size: 0.4 + v * 0.18, size1: 1.6 + v * 0.3,
-          life: 0.34, grav: 0, drag: 1, alpha: 0.28, additive: true,
+          // v is unbounded on a big hit, and uncapped this grew to a seven
+          // metre additive ring that sat over the trail as a grey halo
+          col: mixc(biome.soil, [1, 1, 1], 0.32),
+          size: 0.3 + Math.min(v, 14) * 0.09, size1: 0.9 + Math.min(v, 14) * 0.14,
+          life: 0.32, grav: 0, drag: 1, alpha: 0.24, additive: true,
         });
       }
     }
@@ -222,7 +225,8 @@ export class VFX {
           type: PT.RAIN, col: mixc([0.62, 0.70, 0.82], env.skyCol, 0.5),
           size: 0.13 + this.r() * 0.16, size1: 0.13,
           life: (H + 4) / 20, grav: 0.25, drag: 0.02,
-          alpha: 0.30 + this.r() * 0.3, collide: true, stretch: 2.4 + this.r() * 2.2,
+          // stretched much past this a drop reads as a scratch on the lens
+          alpha: 0.26 + this.r() * 0.26, collide: true, stretch: 1.7 + this.r() * 1.4,
         });
       }
     }

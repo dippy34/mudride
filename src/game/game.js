@@ -634,6 +634,7 @@ export class Game {
       this.scenery.draw(r.batch, cam, t, env, this.biome);
       drawProps(r.batch, t, cam, env, this.biome, this.time, 'back');
       r.flushShapes(env);
+      this.setLamp(env);
       r.drawTerrain(t, cam, env, this.biome);
       r.drawWater(t, cam, env, this.biome);
       drawProps(r.batch, t, cam, env, this.biome, this.time, 'front');
@@ -689,6 +690,23 @@ export class Game {
       scanline: this.biome.id === 'neon' ? 0.4 : 0,
       exposure: 1.12 * (this.biome.exposure || 1),
     });
+  }
+
+  // The headlight the bike carries has to land on something. This hands the
+  // terrain shader the lamp's world position and beam direction so the cone
+  // falls down the trail ahead of the rider, which is the difference between
+  // a readable night trail and a black strip.
+  setLamp(env) {
+    const amt = clamp01((env.night - 0.30) / 0.30);
+    if (amt <= 0.001) { env.lampCol = [0, 0, 0]; return; }
+    const b = this.bike.body;
+    const half = this.bike.spec.wheelbase * 0.5;
+    const [lx, ly] = b.toWorld(half * 0.70 + 0.28, 0.68);
+    // forward, aimed a little below the horizon the way a bike lamp sits
+    const a = b.a - 0.26;
+    env.lamp = [lx, ly, Math.cos(a), Math.sin(a)];
+    const k = amt * 1.5;
+    env.lampCol = [1.0 * k, 0.90 * k, 0.70 * k];
   }
 
   drawGhost(batch, env) {

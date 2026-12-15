@@ -64,6 +64,10 @@ export class Env {
     this.todSpeed = 0;
     this.cloud = 0.35;
     this.cloudAlt = 1.4;
+    // bike headlight, filled in each frame by the game: xy lamp position,
+    // zw unit beam direction, and the colour already scaled by intensity
+    this.lamp = [0, 0, 1, 0];
+    this.lampCol = [0, 0, 0];
     this.fog = 0.25;
     this.wind = 1;
     this.rain = 0;
@@ -181,7 +185,10 @@ export class Env {
     // A floor under the night ambient. Without it the ground below the trail is
     // pure black on the night biomes and the player cannot read the shape of
     // what they are about to land on.
-    const moonFloor = this.night * 0.030;
+    // Night biomes were bottoming out: the terrain albedo is dark, the sky is
+    // dark, and the product was black. A small moonlit floor keeps the ground
+    // readable without flattening the night.
+    const moonFloor = this.night * 0.052;
     this.ambient = mixc(this.skyCol, this.groundCol, 0.35)
       .map((c, i) => c * (0.42 + this.cloud * 0.30) + moonFloor * [0.82, 0.90, 1.0][i]);
   }

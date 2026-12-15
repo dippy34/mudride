@@ -83,7 +83,12 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   // onto one row of the noise and drew it as vertical streaks. Keep the
   // mapping monotonic across everything the camera can actually see.
   float el = pow(1.0 - sat(py * 1.05), 1.5);
-  vec2 p = vec2(ang * 2.4, el * 4.6) * alt * scale * 6.0;
+  // Frequency matters more than mapping here. At the old constants the whole
+  // sky spanned about half a noise cell, so one lobe of the fbm filled the
+  // frame as a single pale wedge with its interpolation lattice showing as
+  // diamonds. These put five or six cloud masses across the sky, which is
+  // what makes a deck read as a deck.
+  vec2 p = vec2(ang * 17.0, el * 14.0) * alt * scale * 6.0;
   p += vec2(uTime * speed * uWind, uTime * speed * 0.21) + uSeed * 31.0;
   float d = cloudShape(p, cov, detail);
   if (d < 0.004) return vec4(0.0);
@@ -100,7 +105,10 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   // silver lining when looking near the sun
   float rim = pow(sat(dot(rd, sd)), 16.0) * shade;
   c += uSunCol * rim * 1.4;
-  float fade = sat((rd.y - 0.012) * 9.0);
+  // Below this the elevation term is clamped and the deck would smear into
+  // vertical streaks, so it is fully gone before the clamp can show. The
+  // ridge bands cover the strip it leaves.
+  float fade = sat((rd.y - 0.035) * 10.0);
   return vec4(c, d * fade);
 }
 
@@ -153,9 +161,13 @@ float ridgeLine(float x, float amp, float detail, float seed){
   float h = fbm(vec2(x * 0.35 + seed, seed * 2.0), 5) * 1.5 - 0.25;
   h += ridge(vec2(x * 0.9 + seed * 3.0, 7.0), 4) * 0.85;
   h += fbm(vec2(x * 3.1 + seed * 5.0, 3.0), 3) * 0.28 * detail;
-  // occasional sharp peaks
-  h += pow(sat(fbm(vec2(x * 0.18 + seed, 11.0), 3) * 1.3), 3.0) * 1.1;
-  return h * amp;
+  // Occasional higher summits. Cubed and unclamped, this term every so often
+  // threw up a needle that ran clean off the top of the screen; hazed almost
+  // to sky colour it read as a smoke plume hanging in the air rather than as
+  // a mountain. Squared, scaled down and capped, it gives a summit with
+  // shoulders that stays inside the frame.
+  h += pow(sat(fbm(vec2(x * 0.18 + seed, 11.0), 3) * 1.25), 2.0) * 0.55;
+  return min(h, 2.0) * amp;
 }
 
 void main(){
@@ -230,7 +242,16 @@ void main(){
       // staying a touch darker so the ridge line still reads
       float depth = 1.0 - pr.x;
       vec3 haze = mix(skyBehind * 0.80, uGroundHaze, 0.18) * (0.92 + uFog * 0.14);
-      lc = mix(lc, haze, pow(depth, uHazePow) * (0.50 + uFog * 0.34));
+      // The top of a far summit is seen through far more air than its foot,
+      // so it has to converge on the sky faster the higher it climbs. Without
+      // this a tall distant band came out brighter than the sky behind it and
+      // floated there as a pale shape instead of receding.
+      // Against a dark night sky a far band only has to keep a few per cent of
+      // its own colour to float there as a pale shape, so the climb term has
+      // to take it essentially all the way to the sky.
+      float climb = sat((ndc.y - base) * 1.6);
+      float hz = pow(depth, uHazePow) * (0.50 + uFog * 0.34 + uNight * 0.22) + climb * depth * 0.75;
+      lc = mix(lc, haze, sat(hz));
       // a thin fog shelf hugging the base of each band
       float band = sat((h - ndc.y) * 3.4);
       lc = mix(lc, haze, sat(0.26 - band * 0.95) * (0.12 + uFog * 0.48));

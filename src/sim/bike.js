@@ -636,6 +636,21 @@ export class Bike {
       b.vx *= Math.pow(0.55, h);
       b.av = clamp(b.av, -16, 16);
     }
+    // The wheels are drawn at their world centres, and the normal step is the
+    // only place that writes them. Without this the chassis tumbled away while
+    // the wheels stayed where the crash happened, and the fork and swingarm
+    // stretched into metre-long struts across the screen.
+    const s = this.spec;
+    const upx = -Math.sin(b.a), upy = Math.cos(b.a);
+    for (const w of this.wheels) {
+      // suspension droops back toward full extension with the wheel unloaded
+      w.comp = Math.max(0, w.comp - dt * 1.6);
+      const [ax, ay] = b.toWorld(w.lx, w.ly);
+      const len = s.susRest - w.comp;
+      w.cx = ax - upx * len;
+      w.cy = ay - upy * len;
+      w.load = 0;
+    }
     this.ragdoll.step(dt, GRAVITY, terrain, 0.02);
     this.sparks = Math.max(0, this.sparks - dt * 1.6);
   }

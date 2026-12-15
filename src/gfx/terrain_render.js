@@ -46,6 +46,9 @@ uniform vec3 uSnowTint;
 uniform float uSnowAmount;
 uniform float uDetail;
 uniform float uSeed;
+// bike headlight: xy is the lamp in world space, zw the unit beam direction
+uniform vec4 uLamp;
+uniform vec3 uLampCol;
 out vec4 oCol;
 
 // --- material surface colour ----------------------------------------------
@@ -269,23 +272,49 @@ void main(){
   // sky reflection on wet surfaces
   col += uSkyCol * pow(1.0 - sat(N.z), 3.0) * wetness * 0.55;
 
+  // ---- headlight -----------------------------------------------------------
+  // At night the ambient alone leaves the trail unreadable, and a lamp drawn
+  // on the bike that lights nothing is worse than no lamp. This throws a warm
+  // cone down the trail that moves with the machine.
+  if (uLampCol.r + uLampCol.g + uLampCol.b > 0.002){
+    vec2 toP = vPos - uLamp.xy;
+    float dist = length(toP) + 0.001;
+    vec2 ld = toP / dist;
+    float ca = dot(ld, uLamp.zw);
+    // a tight core inside a wide spill, both soft-edged: a single power term
+    // gave the beam a razor boundary that looked stencilled on
+    float cone = smoothstep(0.55, 0.985, ca) * 0.85 + smoothstep(0.02, 0.72, ca) * 0.24;
+    float atten = 1.0 / (1.0 + dist * dist * 0.035);
+    float lam = sat(dot(N, vec3(-ld * 0.9, 0.5)));
+    // through the albedo, so dark mud stays dark and only snow goes bright.
+    // Added straight to the colour it blew the snow out to flat white.
+    vec3 beam = uLampCol * cone * atten * (0.18 + lam * 0.9);
+    col += albedo * beam * (1.0 - sat(depth * 0.5) * 0.45);
+    col += beam * wetness * 0.35;   // wet ground throws it back at the camera
+  }
+
   // rim light along the top edge: catches the sun and separates from the sky
   if (depth < 0.22 && depth > -0.5){
     float rim = sat(1.0 - abs(depth) * 4.5);
     col += uSunCol * rim * 0.35 * sat(0.3 + N2.y);
+    // After dark there is no sun to catch and the trail went to a flat black
+    // silhouette you could not read. The sky itself picks out the lip.
+    col += uSkyCol * rim * uNight * 0.75 * sat(0.3 + N2.y);
   }
 
   // contact shadow right under the lip of vegetation
   col *= 1.0 - sat(0.16 - depth) * 1.6 * step(0.0, depth) * sat(0.3 + vSurf.w * 3.0);
 
-  // Depth AO. A cut bank more than a metre or two below the trail is in deep
-  // shadow; letting it stay a readable brown turned the bottom half of the
-  // screen into a flat slab, so it falls away hard and the trail line reads.
+  // Depth AO. A cut bank below the trail is in shadow, but shadow is lit by
+  // the sky, not by nothing: crushing it to black threw away every stratum
+  // the material above spends its time drawing, and a tall cut turned the
+  // bottom half of the screen into one dead slab. Keep a sky-lit floor that
+  // carries the albedo through, and the trail line still wins on contrast.
   float deep = sat((depth - 0.35) / 2.8);
-  col *= mix(1.0, 0.085, deep);
-  // a little light bounces back off the far wall of the cut, so the bank keeps
-  // some grain instead of reading as one dead black slab
-  col += uHaze * deep * 0.045 * (0.55 + 0.45 * sin(vPos.x * 0.9 + vPos.y * 1.7));
+  col *= mix(1.0, 0.17, deep);
+  col += albedo * mix(uSkyCol, uHaze, 0.45) * deep * 0.17;
+  // a little light bounces back off the far wall of the cut
+  col += uHaze * deep * 0.035 * (0.55 + 0.45 * sin(vPos.x * 0.9 + vPos.y * 1.7));
 
   // ---- a whisper of aerial perspective -------------------------------------
   col = mix(col, uHaze, uFog * 0.035);
@@ -379,6 +408,8 @@ export class TerrainRenderer {
     p.set('uSnowAmount', biome.snowCover || 0);
     p.set('uDetail', biome.detail || 1);
     p.set('uSeed', env.seed * 7.31);
+    p.set('uLamp', env.lamp);
+    p.set('uLampCol', env.lampCol);
     this.glc.blend('alpha');
     this.glc.bindVAO(this.vao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.count);

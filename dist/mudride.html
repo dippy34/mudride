@@ -877,7 +877,12 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   // onto one row of the noise and drew it as vertical streaks. Keep the
   // mapping monotonic across everything the camera can actually see.
   float el = pow(1.0 - sat(py * 1.05), 1.5);
-  vec2 p = vec2(ang * 2.4, el * 4.6) * alt * scale * 6.0;
+  // Frequency matters more than mapping here. At the old constants the whole
+  // sky spanned about half a noise cell, so one lobe of the fbm filled the
+  // frame as a single pale wedge with its interpolation lattice showing as
+  // diamonds. These put five or six cloud masses across the sky, which is
+  // what makes a deck read as a deck.
+  vec2 p = vec2(ang * 17.0, el * 14.0) * alt * scale * 6.0;
   p += vec2(uTime * speed * uWind, uTime * speed * 0.21) + uSeed * 31.0;
   float d = cloudShape(p, cov, detail);
   if (d < 0.004) return vec4(0.0);
@@ -894,7 +899,10 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   // silver lining when looking near the sun
   float rim = pow(sat(dot(rd, sd)), 16.0) * shade;
   c += uSunCol * rim * 1.4;
-  float fade = sat((rd.y - 0.012) * 9.0);
+  // Below this the elevation term is clamped and the deck would smear into
+  // vertical streaks, so it is fully gone before the clamp can show. The
+  // ridge bands cover the strip it leaves.
+  float fade = sat((rd.y - 0.035) * 10.0);
   return vec4(c, d * fade);
 }
 
@@ -947,9 +955,13 @@ float ridgeLine(float x, float amp, float detail, float seed){
   float h = fbm(vec2(x * 0.35 + seed, seed * 2.0), 5) * 1.5 - 0.25;
   h += ridge(vec2(x * 0.9 + seed * 3.0, 7.0), 4) * 0.85;
   h += fbm(vec2(x * 3.1 + seed * 5.0, 3.0), 3) * 0.28 * detail;
-  // occasional sharp peaks
-  h += pow(sat(fbm(vec2(x * 0.18 + seed, 11.0), 3) * 1.3), 3.0) * 1.1;
-  return h * amp;
+  // Occasional higher summits. Cubed and unclamped, this term every so often
+  // threw up a needle that ran clean off the top of the screen; hazed almost
+  // to sky colour it read as a smoke plume hanging in the air rather than as
+  // a mountain. Squared, scaled down and capped, it gives a summit with
+  // shoulders that stays inside the frame.
+  h += pow(sat(fbm(vec2(x * 0.18 + seed, 11.0), 3) * 1.25), 2.0) * 0.55;
+  return min(h, 2.0) * amp;
 }
 
 void main(){
@@ -1024,7 +1036,16 @@ void main(){
       // staying a touch darker so the ridge line still reads
       float depth = 1.0 - pr.x;
       vec3 haze = mix(skyBehind * 0.80, uGroundHaze, 0.18) * (0.92 + uFog * 0.14);
-      lc = mix(lc, haze, pow(depth, uHazePow) * (0.50 + uFog * 0.34));
+      // The top of a far summit is seen through far more air than its foot,
+      // so it has to converge on the sky faster the higher it climbs. Without
+      // this a tall distant band came out brighter than the sky behind it and
+      // floated there as a pale shape instead of receding.
+      // Against a dark night sky a far band only has to keep a few per cent of
+      // its own colour to float there as a pale shape, so the climb term has
+      // to take it essentially all the way to the sky.
+      float climb = sat((ndc.y - base) * 1.6);
+      float hz = pow(depth, uHazePow) * (0.50 + uFog * 0.34 + uNight * 0.22) + climb * depth * 0.75;
+      lc = mix(lc, haze, sat(hz));
       // a thin fog shelf hugging the base of each band
       float band = sat((h - ndc.y) * 3.4);
       lc = mix(lc, haze, sat(0.26 - band * 0.95) * (0.12 + uFog * 0.48));
@@ -1270,6 +1291,9 @@ uniform vec3 uSnowTint;
 uniform float uSnowAmount;
 uniform float uDetail;
 uniform float uSeed;
+// bike headlight: xy is the lamp in world space, zw the unit beam direction
+uniform vec4 uLamp;
+uniform vec3 uLampCol;
 out vec4 oCol;
 
 // --- material surface colour ----------------------------------------------
@@ -1493,23 +1517,49 @@ void main(){
   // sky reflection on wet surfaces
   col += uSkyCol * pow(1.0 - sat(N.z), 3.0) * wetness * 0.55;
 
+  // ---- headlight -----------------------------------------------------------
+  // At night the ambient alone leaves the trail unreadable, and a lamp drawn
+  // on the bike that lights nothing is worse than no lamp. This throws a warm
+  // cone down the trail that moves with the machine.
+  if (uLampCol.r + uLampCol.g + uLampCol.b > 0.002){
+    vec2 toP = vPos - uLamp.xy;
+    float dist = length(toP) + 0.001;
+    vec2 ld = toP / dist;
+    float ca = dot(ld, uLamp.zw);
+    // a tight core inside a wide spill, both soft-edged: a single power term
+    // gave the beam a razor boundary that looked stencilled on
+    float cone = smoothstep(0.55, 0.985, ca) * 0.85 + smoothstep(0.02, 0.72, ca) * 0.24;
+    float atten = 1.0 / (1.0 + dist * dist * 0.035);
+    float lam = sat(dot(N, vec3(-ld * 0.9, 0.5)));
+    // through the albedo, so dark mud stays dark and only snow goes bright.
+    // Added straight to the colour it blew the snow out to flat white.
+    vec3 beam = uLampCol * cone * atten * (0.18 + lam * 0.9);
+    col += albedo * beam * (1.0 - sat(depth * 0.5) * 0.45);
+    col += beam * wetness * 0.35;   // wet ground throws it back at the camera
+  }
+
   // rim light along the top edge: catches the sun and separates from the sky
   if (depth < 0.22 && depth > -0.5){
     float rim = sat(1.0 - abs(depth) * 4.5);
     col += uSunCol * rim * 0.35 * sat(0.3 + N2.y);
+    // After dark there is no sun to catch and the trail went to a flat black
+    // silhouette you could not read. The sky itself picks out the lip.
+    col += uSkyCol * rim * uNight * 0.75 * sat(0.3 + N2.y);
   }
 
   // contact shadow right under the lip of vegetation
   col *= 1.0 - sat(0.16 - depth) * 1.6 * step(0.0, depth) * sat(0.3 + vSurf.w * 3.0);
 
-  // Depth AO. A cut bank more than a metre or two below the trail is in deep
-  // shadow; letting it stay a readable brown turned the bottom half of the
-  // screen into a flat slab, so it falls away hard and the trail line reads.
+  // Depth AO. A cut bank below the trail is in shadow, but shadow is lit by
+  // the sky, not by nothing: crushing it to black threw away every stratum
+  // the material above spends its time drawing, and a tall cut turned the
+  // bottom half of the screen into one dead slab. Keep a sky-lit floor that
+  // carries the albedo through, and the trail line still wins on contrast.
   float deep = sat((depth - 0.35) / 2.8);
-  col *= mix(1.0, 0.085, deep);
-  // a little light bounces back off the far wall of the cut, so the bank keeps
-  // some grain instead of reading as one dead black slab
-  col += uHaze * deep * 0.045 * (0.55 + 0.45 * sin(vPos.x * 0.9 + vPos.y * 1.7));
+  col *= mix(1.0, 0.17, deep);
+  col += albedo * mix(uSkyCol, uHaze, 0.45) * deep * 0.17;
+  // a little light bounces back off the far wall of the cut
+  col += uHaze * deep * 0.035 * (0.55 + 0.45 * sin(vPos.x * 0.9 + vPos.y * 1.7));
 
   // ---- a whisper of aerial perspective -------------------------------------
   col = mix(col, uHaze, uFog * 0.035);
@@ -1603,6 +1653,8 @@ class TerrainRenderer {
     p.set('uSnowAmount', biome.snowCover || 0);
     p.set('uDetail', biome.detail || 1);
     p.set('uSeed', env.seed * 7.31);
+    p.set('uLamp', env.lamp);
+    p.set('uLampCol', env.lampCol);
     this.glc.blend('alpha');
     this.glc.bindVAO(this.vao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.count);
@@ -2120,7 +2172,10 @@ void main(){
 
   // --- chromatic aberration ----------------------------------------------
   if (uChroma > 0.001){
-    float amt = uChroma * (0.0012 + dot(cuv, cuv) * 0.0075);
+    // keep this to a fringe. At the old strength a tree near the edge of a
+    // 1280-wide frame split into separate red and blue copies four pixels
+    // apart, which reads as a broken renderer rather than a lens.
+    float amt = uChroma * (0.0003 + dot(cuv, cuv) * 0.0024);
     vec2 d = normalize(cuv + 1e-6) * amt;
     col.r = sampleScene(uv + d).r;
     col.b = sampleScene(uv - d).b;
@@ -2143,7 +2198,11 @@ void main(){
     float a = 0.0;
     for (int i = 0; i < 3; i++){
       float fi = float(i);
-      vec2 p = vec2(uv.x * (26.0 + fi * 14.0), uv.y * (7.0 + fi * 3.0) - uTime * (1.6 + fi * 0.8));
+      // Seven cells down the frame made every streak a hundred pixels long,
+      // which reads as a scratch on the lens, not as rain. Shorter cells and
+      // a shear so the fall is not dead vertical.
+      vec2 p = vec2(uv.x * (30.0 + fi * 16.0) + uv.y * 3.4,
+                    uv.y * (21.0 + fi * 8.0) - uTime * (5.0 + fi * 2.4));
       vec2 id = floor(p);
       vec2 f = fract(p);
       vec3 h = hash32(id + fi * 7.0);
@@ -2865,6 +2924,10 @@ class Env {
     this.todSpeed = 0;
     this.cloud = 0.35;
     this.cloudAlt = 1.4;
+    // bike headlight, filled in each frame by the game: xy lamp position,
+    // zw unit beam direction, and the colour already scaled by intensity
+    this.lamp = [0, 0, 1, 0];
+    this.lampCol = [0, 0, 0];
     this.fog = 0.25;
     this.wind = 1;
     this.rain = 0;
@@ -2982,7 +3045,10 @@ class Env {
     // A floor under the night ambient. Without it the ground below the trail is
     // pure black on the night biomes and the player cannot read the shape of
     // what they are about to land on.
-    const moonFloor = this.night * 0.030;
+    // Night biomes were bottoming out: the terrain albedo is dark, the sky is
+    // dark, and the product was black. A small moonlit floor keeps the ground
+    // readable without flattening the night.
+    const moonFloor = this.night * 0.052;
     this.ambient = mixc(this.skyCol, this.groundCol, 0.35)
       .map((c, i) => c * (0.42 + this.cloud * 0.30) + moonFloor * [0.82, 0.90, 1.0][i]);
   }
@@ -4776,6 +4842,21 @@ class Bike {
       b.vx *= Math.pow(0.55, h);
       b.av = clamp(b.av, -16, 16);
     }
+    // The wheels are drawn at their world centres, and the normal step is the
+    // only place that writes them. Without this the chassis tumbled away while
+    // the wheels stayed where the crash happened, and the fork and swingarm
+    // stretched into metre-long struts across the screen.
+    const s = this.spec;
+    const upx = -Math.sin(b.a), upy = Math.cos(b.a);
+    for (const w of this.wheels) {
+      // suspension droops back toward full extension with the wheel unloaded
+      w.comp = Math.max(0, w.comp - dt * 1.6);
+      const [ax, ay] = b.toWorld(w.lx, w.ly);
+      const len = s.susRest - w.comp;
+      w.cx = ax - upx * len;
+      w.cy = ay - upy * len;
+      w.load = 0;
+    }
     this.ragdoll.step(dt, GRAVITY, terrain, 0.02);
     this.sparks = Math.max(0, this.sparks - dt * 1.6);
   }
@@ -5945,8 +6026,11 @@ class VFX {
       if (v > 7) {
         this.p.spawn({
           x: e.x, y: e.y + 0.05, vx: 0, vy: 0, type: PT.RING,
-          col: mixc(biome.soil, [1, 1, 1], 0.5), size: 0.4 + v * 0.18, size1: 1.6 + v * 0.3,
-          life: 0.34, grav: 0, drag: 1, alpha: 0.28, additive: true,
+          // v is unbounded on a big hit, and uncapped this grew to a seven
+          // metre additive ring that sat over the trail as a grey halo
+          col: mixc(biome.soil, [1, 1, 1], 0.32),
+          size: 0.3 + Math.min(v, 14) * 0.09, size1: 0.9 + Math.min(v, 14) * 0.14,
+          life: 0.32, grav: 0, drag: 1, alpha: 0.24, additive: true,
         });
       }
     }
@@ -5988,7 +6072,8 @@ class VFX {
           type: PT.RAIN, col: mixc([0.62, 0.70, 0.82], env.skyCol, 0.5),
           size: 0.13 + this.r() * 0.16, size1: 0.13,
           life: (H + 4) / 20, grav: 0.25, drag: 0.02,
-          alpha: 0.30 + this.r() * 0.3, collide: true, stretch: 2.4 + this.r() * 2.2,
+          // stretched much past this a drop reads as a scratch on the lens
+          alpha: 0.26 + this.r() * 0.26, collide: true, stretch: 1.7 + this.r() * 1.4,
         });
       }
     }
@@ -8208,6 +8293,7 @@ class Game {
       this.scenery.draw(r.batch, cam, t, env, this.biome);
       drawProps(r.batch, t, cam, env, this.biome, this.time, 'back');
       r.flushShapes(env);
+      this.setLamp(env);
       r.drawTerrain(t, cam, env, this.biome);
       r.drawWater(t, cam, env, this.biome);
       drawProps(r.batch, t, cam, env, this.biome, this.time, 'front');
@@ -8263,6 +8349,23 @@ class Game {
       scanline: this.biome.id === 'neon' ? 0.4 : 0,
       exposure: 1.12 * (this.biome.exposure || 1),
     });
+  }
+
+  // The headlight the bike carries has to land on something. This hands the
+  // terrain shader the lamp's world position and beam direction so the cone
+  // falls down the trail ahead of the rider, which is the difference between
+  // a readable night trail and a black strip.
+  setLamp(env) {
+    const amt = clamp01((env.night - 0.30) / 0.30);
+    if (amt <= 0.001) { env.lampCol = [0, 0, 0]; return; }
+    const b = this.bike.body;
+    const half = this.bike.spec.wheelbase * 0.5;
+    const [lx, ly] = b.toWorld(half * 0.70 + 0.28, 0.68);
+    // forward, aimed a little below the horizon the way a bike lamp sits
+    const a = b.a - 0.26;
+    env.lamp = [lx, ly, Math.cos(a), Math.sin(a)];
+    const k = amt * 1.5;
+    env.lampCol = [1.0 * k, 0.90 * k, 0.70 * k];
   }
 
   drawGhost(batch, env) {
