@@ -1027,6 +1027,15 @@ void main(){
       float lit = sat(0.5 + slope * sign(sd.x) * 0.55);
       lc *= 0.66 + lit * 0.46;
       lc += uSunCol * pow(lit, 3.0) * 0.15 * (1.0 - uNight);
+      // Gullies and shoulders. One flat colour per band is what made every
+      // range in every biome read as a cardboard cut-out; this gives the
+      // slope some form without costing another draw.
+      float below = sat((h - ndc.y) * 1.9);
+      float gul = fbm(vec2(sx * 7.0, below * 2.2 + 5.0), 3);
+      float spur = ridge(vec2(sx * 3.4 + 19.0, 2.0), 3);
+      lc *= 0.84 + gul * 0.26 + spur * 0.10;
+      lc *= 1.0 - below * 0.16;   // the foot of a range sits in its own shade
+
       // snow caps on the upper slopes of far ranges
       float snowT = sat((ndc.y - uSnowLine) * 9.0);
       float snowN = sat(fbm(vec2(sx * 5.0, ndc.y * 14.0), 3) * 1.5 - 0.25);
@@ -1427,7 +1436,11 @@ void main(){
     if (alpha < 0.01) discard;
   }
 
-  int m = int(vMat.x + 0.5);
+  // The material id is interpolated across the strip, so a change between two
+  // samples switched at the exact midpoint and cut a dead straight vertical
+  // seam down the full depth of the bank. Jittering the threshold with noise
+  // turns that into an irregular edge the eye reads as a change of ground.
+  int m = int(vMat.x + 0.5 + (fbm(vPos * vec2(2.6, 1.7) + 13.0, 2) - 0.5) * 0.85);
   float rough; vec2 bump; float ao;
   vec3 albedo = matColour(m, vPos, max(depth, 0.0), mud, wet, rough, bump, ao);
 
@@ -5640,7 +5653,10 @@ void main(){
   } else if (t == 2 || t == 3){           // dust / smoke: soft puffs with inner noise
     float n = fbm(p * 3.4 + seed * 17.0, 3);
     float edge = 0.92 - n * 0.45;
-    a = sat((edge - r) * 2.2) * 0.7;
+    // The old ramp gave the puff a near-hard disc edge, so drifting dust read
+    // as pale blobs pasted over the trees behind it. A gentler ramp with a
+    // gaussian on top keeps the shape and loses the cut-out.
+    a = sat((edge - r) * 1.5) * exp(-r * r * 1.6) * 0.62;
     c *= 0.72 + n * 0.6;
   } else if (t == 4 || t == 9){           // spark / ember
     a = sat(1.0 - r) ;

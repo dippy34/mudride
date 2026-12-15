@@ -81,7 +81,10 @@ void main(){
   } else if (t == 2 || t == 3){           // dust / smoke: soft puffs with inner noise
     float n = fbm(p * 3.4 + seed * 17.0, 3);
     float edge = 0.92 - n * 0.45;
-    a = sat((edge - r) * 2.2) * 0.7;
+    // The old ramp gave the puff a near-hard disc edge, so drifting dust read
+    // as pale blobs pasted over the trees behind it. A gentler ramp with a
+    // gaussian on top keeps the shape and loses the cut-out.
+    a = sat((edge - r) * 1.5) * exp(-r * r * 1.6) * 0.62;
     c *= 0.72 + n * 0.6;
   } else if (t == 4 || t == 9){           // spark / ember
     a = sat(1.0 - r) ;

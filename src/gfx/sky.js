@@ -233,6 +233,15 @@ void main(){
       float lit = sat(0.5 + slope * sign(sd.x) * 0.55);
       lc *= 0.66 + lit * 0.46;
       lc += uSunCol * pow(lit, 3.0) * 0.15 * (1.0 - uNight);
+      // Gullies and shoulders. One flat colour per band is what made every
+      // range in every biome read as a cardboard cut-out; this gives the
+      // slope some form without costing another draw.
+      float below = sat((h - ndc.y) * 1.9);
+      float gul = fbm(vec2(sx * 7.0, below * 2.2 + 5.0), 3);
+      float spur = ridge(vec2(sx * 3.4 + 19.0, 2.0), 3);
+      lc *= 0.84 + gul * 0.26 + spur * 0.10;
+      lc *= 1.0 - below * 0.16;   // the foot of a range sits in its own shade
+
       // snow caps on the upper slopes of far ranges
       float snowT = sat((ndc.y - uSnowLine) * 9.0);
       float snowN = sat(fbm(vec2(sx * 5.0, ndc.y * 14.0), 3) * 1.5 - 0.25);

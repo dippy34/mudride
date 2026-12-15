@@ -182,7 +182,11 @@ void main(){
     if (alpha < 0.01) discard;
   }
 
-  int m = int(vMat.x + 0.5);
+  // The material id is interpolated across the strip, so a change between two
+  // samples switched at the exact midpoint and cut a dead straight vertical
+  // seam down the full depth of the bank. Jittering the threshold with noise
+  // turns that into an irregular edge the eye reads as a change of ground.
+  int m = int(vMat.x + 0.5 + (fbm(vPos * vec2(2.6, 1.7) + 13.0, 2) - 0.5) * 0.85);
   float rough; vec2 bump; float ao;
   vec3 albedo = matColour(m, vPos, max(depth, 0.0), mud, wet, rough, bump, ao);
 
