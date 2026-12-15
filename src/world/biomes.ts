@@ -93,7 +93,7 @@ export const BIOMES: Record<BiomeId, Biome> = {
   },
   harbor: {
     id: 'harbor', groundMat: 'concrete', trailMat: 'concrete',
-    colors: { grass: 0x8e8e8a, grass2: 0x7a7a76, dry: 0x9a9a92, dirt: 0x6a6a68, dirt2: 0x555553, rock: 0x7a7a78, rock2: 0x5a5a58, alt: 0x3a3a3c },
+    colors: { grass: 0x9c9890, grass2: 0x88847c, dry: 0xa29e94, dirt: 0x6a6a68, dirt2: 0x555553, rock: 0x7a7a78, rock2: 0x5a5a58, alt: 0x8c887f },
     baseStyle: 'concrete', altStyle: 'gravel',
     grass: null,
     trees: [], treeDensity: 0, forestCover: 0,

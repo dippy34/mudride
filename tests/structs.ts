@@ -44,6 +44,7 @@ const lines: Record<string, { name: string; x: number; z0: number; z1: number; d
       }
       if (bike.crashed) { out.push(`CRASH ${bike.crashReason} z=${bike.pos.z.toFixed(1)} y=${bike.pos.y.toFixed(2)} v=${bike.speed.toFixed(1)}`); break; }
     }
+    if (bike.crashed) process.exitCode = 1;
     console.log(`${L.name.padEnd(20)} ${bike.crashed ? 'FAIL' : 'ok  '} ${out.join(' | ')}`);
   }
 })();

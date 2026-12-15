@@ -77,6 +77,7 @@ async function run(id: string) {
     }
   }
   const ok = s >= finS;
+  if (!ok || crashes > 0) process.exitCode = 1;
   console.log(`${def.name.padEnd(22)} ${ok ? 'FINISHED' : 'DNF'} time ${time.toFixed(1)}s crashes ${crashes} s ${s.toFixed(0)}/${t.length.toFixed(0)} max ${maxKmh.toFixed(0)}km/h air ${airT.toFixed(1)}s`);
   if (log.length) console.log(log.slice(0, 30).join('\n'));
   if (args.includes('--jumps')) console.log(jl.join('\n'));

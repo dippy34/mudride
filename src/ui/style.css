@@ -110,8 +110,8 @@ kbd { display: inline-grid; place-items: center; min-width: 26px; height: 24px; 
 
 /* ---------- course select ---------- */
 .courses { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; }
-.course-grid { overflow-y: auto; padding: 4px 6px 20px 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; align-content: start; scrollbar-width: thin; }
-.card { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 10; background: #1a2420; border: 2px solid transparent; box-shadow: 0 10px 26px rgba(0,0,0,.4); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; text-align: left; }
+.course-grid { overflow-y: auto; padding: 4px 6px 20px 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); grid-auto-rows: clamp(150px, 14vw, 210px); gap: 16px; align-content: start; scrollbar-width: thin; }
+.card { position: relative; border-radius: 16px; overflow: hidden; height: 100%; background: #1a2420; border: 2px solid transparent; box-shadow: 0 10px 26px rgba(0,0,0,.4); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; text-align: left; }
 .card .art { position: absolute; inset: 0; background-size: cover; background-position: center; transition: transform .5s ease; }
 .card .art svg { width: 100%; height: 100%; display: block; }
 .card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.1) 55%, rgba(0,0,0,0) 100%); pointer-events: none; }

@@ -78,6 +78,7 @@ uniform vec3 uTint;  // base colour tint multiplier
 uniform float uWetBias;
 uniform float uDetail; // 0 = cheap
 uniform float uSnowLine;
+uniform float uPaint; // 1 = painted yard markings on concrete
 varying vec3 vWorld;
 ${NOISE_GLSL}
 float hblend(float w, float hTop, float hBot) {
@@ -115,6 +116,22 @@ vec2 dn = (bN.xy * 2.0 - 1.0);
 
 // worn ground around trails
 col = mix(col, col * vec3(0.92, 0.88, 0.8), mk.a * 0.35);
+
+// painted yard markings and oil stains (harbour / urban concrete)
+if (uPaint > 0.5) {
+  vec2 q = vWorld.xz;
+  float lx = abs(fract(q.x / 26.0 + 0.5) - 0.5) * 26.0;
+  float lz = abs(fract(q.y / 42.0 + 0.5) - 0.5) * 42.0;
+  float wx = fwidth(lx) + 0.01, wz = fwidth(lz) + 0.01;
+  float bay = 1.0 - smoothstep(0.08 - wx, 0.08 + wx, lx);
+  float dash = (1.0 - smoothstep(0.07 - wz, 0.07 + wz, lz)) * step(0.45, fract(q.x / 5.0));
+  float wear = smoothstep(0.3, 0.6, texture(uMacro, q / 11.0).g) * (0.75 + 0.25 * macro2.b);
+  float far = 1.0 - smoothstep(90.0, 240.0, camDist);
+  col = mix(col, vec3(0.74, 0.56, 0.1), bay * wear * far * 0.9);
+  col = mix(col, vec3(0.82, 0.82, 0.78), dash * wear * far * 0.8);
+  float oil = smoothstep(0.66, 0.8, macro2.r) * smoothstep(0.4, 0.7, macro.g);
+  col *= 1.0 - oil * 0.35;
+}
 
 // alt layer (mud / snow / sand / gravel patches)
 if (mk.b > 0.01) {
@@ -229,6 +246,7 @@ export class TerrainRenderer {
       uWetBias: { value: b.id === 'rainforest' ? 0.25 : 0 },
       uDetail: { value: 1 },
       uSnowLine: { value: snowLine },
+      uPaint: { value: b.baseStyle === 'concrete' ? 1 : 0 },
     };
     const mat = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
     addPatch(mat, {

@@ -94,7 +94,7 @@ const props: PropDef[] = [
 export const harbour: CourseDef = {
   id: 'harbour', name: 'Harbour Yard', subtitle: 'Container port free-ride',
   description: 'After hours at the docks: table lines on the quay, a gap between shipping containers, a stair set off the loading dock and a concrete funbox.',
-  difficulty: 'medium', kind: 'freeride', biome: 'harbor', weather: 'golden', weathers: ['golden', 'clear', 'overcast', 'dusk'],
+  difficulty: 'medium', kind: 'freeride', biome: 'harbor', weather: 'clear', weathers: ['clear', 'golden', 'overcast', 'dusk'],
   seed: 9091, bounds: [-170, -110, 250, 420], unlock: 11,
   water: { level: 0, foam: true },
   terrain: (x, z, n) => {
