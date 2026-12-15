@@ -238,7 +238,7 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
   letter-spacing:.16em;color:var(--dim2)}
 
 /* popups */
-#popups{position:absolute;left:50%;top:26%;transform:translateX(-50%);display:flex;flex-direction:column;
+#popups{position:absolute;left:50%;top:40%;transform:translateX(-50%);display:flex;flex-direction:column;
   align-items:center;gap:5px;pointer-events:none;width:max-content}
 .pop{font:800 20px/1 var(--sans);letter-spacing:.02em;text-shadow:0 3px 16px rgba(0,0,0,.95);
   display:flex;align-items:baseline;gap:9px;white-space:nowrap}
@@ -846,8 +846,11 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   // of streaks. Azimuth across, elevation down, and the clouds stay clouds.
   float py = max(rd.y, 0.05);
   float ang = atan(rd.x, max(rd.z, 0.05));
-  float el = pow(1.0 - sat(py * 2.0), 1.6);
-  vec2 p = vec2(ang * 2.2, el * 3.4) * alt * scale * 6.0;
+  // py * 2.0 saturated at 30 degrees up, which collapsed the whole upper sky
+  // onto one row of the noise and drew it as vertical streaks. Keep the
+  // mapping monotonic across everything the camera can actually see.
+  float el = pow(1.0 - sat(py * 1.05), 1.5);
+  vec2 p = vec2(ang * 2.4, el * 4.6) * alt * scale * 6.0;
   p += vec2(uTime * speed * uWind, uTime * speed * 0.21) + uSeed * 31.0;
   float d = cloudShape(p, cov, detail);
   if (d < 0.004) return vec4(0.0);
@@ -2146,7 +2149,7 @@ void main(){
     // 34 cells around the circle made wedges ten degrees wide — a fan of
     // coloured spokes across the sky rather than streaks past the camera.
     float lines = sat(vnoise(vec2(ang * 150.0, uTime * 2.0)) * 1.9 - 0.80);
-    float edge = smoothstep(0.26, 0.72, r);
+    float edge = smoothstep(0.40, 0.92, r);
     col += vec3(1.0) * lines * edge * uSpeedLines * 0.42;
   }
 
@@ -3031,22 +3034,25 @@ class Scenery {
       const wx = (i + h2) * cell;
       const sx = px + (wx - px) * P;
       if (sx < px - vis || sx > px + vis) continue;
-      const base = groundY - cam.worldHeight * (0.30 + h3 * 0.20);
+      // Sunk below the bottom edge so only the tops show. Sized off the world
+      // height it was making seven-metre blades that read as a fan of wires
+      // strung across the screen.
+      const base = groundY - cam.worldHeight * (0.40 + h3 * 0.12);
       const sway = Math.sin(this.time * 1.4 + i * 2.1) * 0.035 * (0.4 + wind);
-      const S = cam.worldHeight * (0.34 + h2 * 0.30);
+      const S = cam.worldHeight * (0.16 + h2 * 0.15);
       batch.push();
       batch.setTransform(sx, base, sway * 0.5, 1);
       const c = mixc(col, [0, 0, 0], h3 * 0.3);
       if (h2 < 0.42) {
         // a sheaf of tall grass or reeds
-        const n = 9 + Math.floor(h3 * 8);
+        const n = 16 + Math.floor(h3 * 12);
         for (let k = 0; k < n; k++) {
           const f = k / n;
-          const bx = (f - 0.5) * S * 0.9;
-          const bh = S * (0.55 + hash11(k * 4.1 + i) * 0.75);
-          const lean = (hash11(k * 9.7 + i * 2) - 0.5) * 0.5 + sway * 3;
-          batch.capsule(bx, 0, bx + lean * bh, bh, S * 0.012 + 0.012, c,
-            { mat: MATL.FLAT, caps: false, taper: 0.1 });
+          const bx = (f - 0.5) * S * 1.5;
+          const bh = S * (0.70 + hash11(k * 4.1 + i) * 0.85);
+          const lean = (hash11(k * 9.7 + i * 2) - 0.5) * 0.26 + sway * 2;
+          batch.capsule(bx, 0, bx + lean * bh, bh, S * 0.045 + 0.028, c,
+            { mat: MATL.FLAT, caps: false, taper: 0.18 });
         }
       } else if (h2 < 0.74) {
         // a branch reaching in from the top of the frame
@@ -8094,8 +8100,17 @@ class Game {
 
   toast(title, sub, color) { this.toasts.push({ title, sub, color, life: 2.8, t: 0 }); }
   popup(text, color, life = 1.2, big = false, points, combo) {
+    // A chain of clean landings used to stack seven identical banners down the
+    // middle of the screen and bury the checkpoint toast. Repeat a label while
+    // the last one is still fresh and it just updates in place.
+    const last = this.popups[this.popups.length - 1];
+    if (last && last.text === text && last.maxLife - last.life < 0.55) {
+      last.life = life; last.maxLife = life; last.points = points;
+      last.combo = combo; last.big = big || last.big;
+      return;
+    }
     this.popups.push({ text, color, life, maxLife: life, y: 0, big, points, combo });
-    if (this.popups.length > 7) this.popups.shift();
+    if (this.popups.length > 4) this.popups.shift();
   }
 
   // --- rendering ------------------------------------------------------------
@@ -8167,7 +8182,7 @@ class Game {
     // post
     const b = this.bike.body;
     const spd = Math.hypot(b.vx, b.vy);
-    const blurAmt = this.save.s.motionBlur * clamp01((spd - 12) / 32) * 0.019;
+    const blurAmt = this.save.s.motionBlur * clamp01((spd - 14) / 34) * 0.013;
     const sdir = spd > 0.1 ? [b.vx / spd, -b.vy / spd] : [0, 0];
     r.finish(env, cam, {
       bloom: 0.34 * this.save.s.bloom + (env.night > 0.4 ? 0.14 : 0),
@@ -8180,7 +8195,7 @@ class Game {
       rain: env.rain * 0.9,
       flash: this.flash * 0.8 + env.lightning * 0.25,
       desat: this.state === STATE.CRASH ? 0.35 : 0,
-      speedLines: clamp01((spd - 20) / 26) * 0.5,
+      speedLines: clamp01((spd - 26) / 24) * 0.34,
       speedOrigin: [0.5 - sdir[0] * 0.18, 0.5],
       scanline: this.biome.id === 'neon' ? 0.4 : 0,
       exposure: 1.12 * (this.biome.exposure || 1),

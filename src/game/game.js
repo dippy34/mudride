@@ -553,8 +553,17 @@ export class Game {
 
   toast(title, sub, color) { this.toasts.push({ title, sub, color, life: 2.8, t: 0 }); }
   popup(text, color, life = 1.2, big = false, points, combo) {
+    // A chain of clean landings used to stack seven identical banners down the
+    // middle of the screen and bury the checkpoint toast. Repeat a label while
+    // the last one is still fresh and it just updates in place.
+    const last = this.popups[this.popups.length - 1];
+    if (last && last.text === text && last.maxLife - last.life < 0.55) {
+      last.life = life; last.maxLife = life; last.points = points;
+      last.combo = combo; last.big = big || last.big;
+      return;
+    }
     this.popups.push({ text, color, life, maxLife: life, y: 0, big, points, combo });
-    if (this.popups.length > 7) this.popups.shift();
+    if (this.popups.length > 4) this.popups.shift();
   }
 
   // --- rendering ------------------------------------------------------------
@@ -626,7 +635,7 @@ export class Game {
     // post
     const b = this.bike.body;
     const spd = Math.hypot(b.vx, b.vy);
-    const blurAmt = this.save.s.motionBlur * clamp01((spd - 12) / 32) * 0.019;
+    const blurAmt = this.save.s.motionBlur * clamp01((spd - 14) / 34) * 0.013;
     const sdir = spd > 0.1 ? [b.vx / spd, -b.vy / spd] : [0, 0];
     r.finish(env, cam, {
       bloom: 0.34 * this.save.s.bloom + (env.night > 0.4 ? 0.14 : 0),
@@ -639,7 +648,7 @@ export class Game {
       rain: env.rain * 0.9,
       flash: this.flash * 0.8 + env.lightning * 0.25,
       desat: this.state === STATE.CRASH ? 0.35 : 0,
-      speedLines: clamp01((spd - 20) / 26) * 0.5,
+      speedLines: clamp01((spd - 26) / 24) * 0.34,
       speedOrigin: [0.5 - sdir[0] * 0.18, 0.5],
       scanline: this.biome.id === 'neon' ? 0.4 : 0,
       exposure: 1.12 * (this.biome.exposure || 1),

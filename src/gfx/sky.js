@@ -79,8 +79,11 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   // of streaks. Azimuth across, elevation down, and the clouds stay clouds.
   float py = max(rd.y, 0.05);
   float ang = atan(rd.x, max(rd.z, 0.05));
-  float el = pow(1.0 - sat(py * 2.0), 1.6);
-  vec2 p = vec2(ang * 2.2, el * 3.4) * alt * scale * 6.0;
+  // py * 2.0 saturated at 30 degrees up, which collapsed the whole upper sky
+  // onto one row of the noise and drew it as vertical streaks. Keep the
+  // mapping monotonic across everything the camera can actually see.
+  float el = pow(1.0 - sat(py * 1.05), 1.5);
+  vec2 p = vec2(ang * 2.4, el * 4.6) * alt * scale * 6.0;
   p += vec2(uTime * speed * uWind, uTime * speed * 0.21) + uSeed * 31.0;
   float d = cloudShape(p, cov, detail);
   if (d < 0.004) return vec4(0.0);

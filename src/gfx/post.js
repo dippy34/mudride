@@ -199,7 +199,7 @@ void main(){
     // 34 cells around the circle made wedges ten degrees wide — a fan of
     // coloured spokes across the sky rather than streaks past the camera.
     float lines = sat(vnoise(vec2(ang * 150.0, uTime * 2.0)) * 1.9 - 0.80);
-    float edge = smoothstep(0.26, 0.72, r);
+    float edge = smoothstep(0.40, 0.92, r);
     col += vec3(1.0) * lines * edge * uSpeedLines * 0.42;
   }
 

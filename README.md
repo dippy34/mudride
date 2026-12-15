@@ -95,6 +95,9 @@ resolving with ACES at the end.
 - **Water** — the scene is copied to a half-res buffer and sampled back for
   screen-space reflection and refraction, with fresnel, depth tint, sun
   glitter, a surface line and shoreline foam.
+  The palettes are deliberately over-saturated at source: they feed a filmic
+  tonemap that pulls everything toward mid grey, and values authored to look
+  right on screen come out of it as a flat wash.
 - **Post** — bright pass, a 13-tap downsample chain, tent-filter upsample bloom,
   radial-scatter god rays from the projected sun, then a composite pass with
   ACES tonemapping, radial motion blur, chromatic aberration, lens dirt, screen
@@ -117,6 +120,12 @@ parallax layers and ambient particles. Three checkpoints and three objectives
 each, nineteen tricks with a combo multiplier, medals, coins, six bikes, four
 upgrade lines, ten paint schemes and a rider kit editor. Your best run is
 recorded at 20 Hz and plays back as a ghost.
+
+Behind the menus a hands-off rider plays whichever trail you last unlocked, so
+the title screen is the real game rather than a backdrop. The garage frames
+that same scene: the bike is parked on the flattest ground the trail has and
+the camera zooms in on it, so what you are looking at while you spend coins is
+the machine itself, not a picture of one.
 
 ---
 

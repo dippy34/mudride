@@ -64,22 +64,25 @@ export class Scenery {
       const wx = (i + h2) * cell;
       const sx = px + (wx - px) * P;
       if (sx < px - vis || sx > px + vis) continue;
-      const base = groundY - cam.worldHeight * (0.30 + h3 * 0.20);
+      // Sunk below the bottom edge so only the tops show. Sized off the world
+      // height it was making seven-metre blades that read as a fan of wires
+      // strung across the screen.
+      const base = groundY - cam.worldHeight * (0.40 + h3 * 0.12);
       const sway = Math.sin(this.time * 1.4 + i * 2.1) * 0.035 * (0.4 + wind);
-      const S = cam.worldHeight * (0.34 + h2 * 0.30);
+      const S = cam.worldHeight * (0.16 + h2 * 0.15);
       batch.push();
       batch.setTransform(sx, base, sway * 0.5, 1);
       const c = mixc(col, [0, 0, 0], h3 * 0.3);
       if (h2 < 0.42) {
         // a sheaf of tall grass or reeds
-        const n = 9 + Math.floor(h3 * 8);
+        const n = 16 + Math.floor(h3 * 12);
         for (let k = 0; k < n; k++) {
           const f = k / n;
-          const bx = (f - 0.5) * S * 0.9;
-          const bh = S * (0.55 + hash11(k * 4.1 + i) * 0.75);
-          const lean = (hash11(k * 9.7 + i * 2) - 0.5) * 0.5 + sway * 3;
-          batch.capsule(bx, 0, bx + lean * bh, bh, S * 0.012 + 0.012, c,
-            { mat: MATL.FLAT, caps: false, taper: 0.1 });
+          const bx = (f - 0.5) * S * 1.5;
+          const bh = S * (0.70 + hash11(k * 4.1 + i) * 0.85);
+          const lean = (hash11(k * 9.7 + i * 2) - 0.5) * 0.26 + sway * 2;
+          batch.capsule(bx, 0, bx + lean * bh, bh, S * 0.045 + 0.028, c,
+            { mat: MATL.FLAT, caps: false, taper: 0.18 });
         }
       } else if (h2 < 0.74) {
         // a branch reaching in from the top of the frame
