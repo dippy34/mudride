@@ -515,7 +515,8 @@ button {
 }
 .seg button {
   flex: 1;
-  padding: 0.45em 0.6em;
+  min-width: 0;
+  padding: 0.45em 0.3em;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid var(--line);

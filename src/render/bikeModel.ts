@@ -444,7 +444,7 @@ export class BikeModel {
     const g = this.gfx.globals;
     const sp = this.spec;
     if (this.ghost) {
-      const m = patchMaterial(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.95, 1.25), transparent: true, opacity: 0.2, depthWrite: false }), g, { shadow: false });
+      const m = patchMaterial(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.95, 1.25), transparent: true, opacity: 0.3, depthWrite: true }), g, { shadow: false });
       return { paint: m, accent: m, black: m, steel: m, stanchion: m, rubber: m, tyre: m, tyreFast: m, rim: m, rimFast: m, cloth: m, shell: m, lens: m, plate: m, lamp: null };
     }
     const aniso = this.gfx.maxAnisotropy;

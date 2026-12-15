@@ -130,7 +130,7 @@ export class Sky {
     g.uSkyZenith.value.copy(linearColor(env.skyZenith, skyGain));
     g.uSkyHorizon.value.copy(linearColor(env.skyHorizon, skyGain));
     g.uSkyGlow.value.copy(linearColor(env.skyGlow, env.night ? 0.25 : 1.0));
-    g.uAmbSky.value.copy(linearColor(env.ambient, env.ambientIntensity * 1.35));
+    g.uAmbSky.value.copy(linearColor(env.ambient, env.ambientIntensity * 1.6));
     const ground = linearColor(env.forestFloor).lerp(linearColor(env.grass), 0.5);
     const bounce = env.sunIntensity * Math.max(0.12, Math.sin(el)) * 0.5 + env.ambientIntensity * 0.12;
     g.uAmbGround.value.copy(ground).multiplyScalar(bounce).lerp(g.uAmbSky.value, 0.18);

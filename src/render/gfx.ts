@@ -23,10 +23,10 @@ export interface Quality {
 }
 
 export const QUALITY: Record<Quality['id'], Quality> = {
-  low: { id: 'low', pixelRatio: 1, msaa: 0, shadowSize: 1024, shadowRange: 42, bloom: true, shafts: false, grass: 0.35, treeNear: 55, terrainDetail: 0.7, particles: 0.5, aniso: 2 },
-  medium: { id: 'medium', pixelRatio: 1.25, msaa: 2, shadowSize: 2048, shadowRange: 55, bloom: true, shafts: true, grass: 0.65, treeNear: 75, terrainDetail: 0.85, particles: 0.8, aniso: 4 },
-  high: { id: 'high', pixelRatio: 1.5, msaa: 4, shadowSize: 2048, shadowRange: 70, bloom: true, shafts: true, grass: 1, treeNear: 95, terrainDetail: 1, particles: 1, aniso: 8 },
-  ultra: { id: 'ultra', pixelRatio: 2, msaa: 4, shadowSize: 4096, shadowRange: 90, bloom: true, shafts: true, grass: 1.5, treeNear: 130, terrainDetail: 1.25, particles: 1.4, aniso: 16 },
+  low: { id: 'low', pixelRatio: 1, msaa: 0, shadowSize: 1024, shadowRange: 42, bloom: true, shafts: false, grass: 0.35, treeNear: 40, terrainDetail: 0.7, particles: 0.5, aniso: 2 },
+  medium: { id: 'medium', pixelRatio: 1.25, msaa: 2, shadowSize: 2048, shadowRange: 55, bloom: true, shafts: true, grass: 0.65, treeNear: 55, terrainDetail: 0.85, particles: 0.8, aniso: 4 },
+  high: { id: 'high', pixelRatio: 1.5, msaa: 4, shadowSize: 2048, shadowRange: 70, bloom: true, shafts: true, grass: 1, treeNear: 75, terrainDetail: 1, particles: 1, aniso: 8 },
+  ultra: { id: 'ultra', pixelRatio: 2, msaa: 4, shadowSize: 4096, shadowRange: 90, bloom: true, shafts: true, grass: 1.5, treeNear: 110, terrainDetail: 1.25, particles: 1.4, aniso: 16 },
 };
 
 const FS_VERT = /* glsl */ `

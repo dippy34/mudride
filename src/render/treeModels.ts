@@ -10,6 +10,8 @@ export interface TreeModel {
   species: TreeSpecies;
   shape: SpeciesShape;
   geometry: THREE.BufferGeometry;
+  /** A lighter index list for the shadow pass: the parts that decide the tree's silhouette. */
+  shadowIndex: THREE.BufferAttribute;
   /** Left half: foliage card with alpha. Right half: bark. */
   atlas: THREE.CanvasTexture;
   height: number;
@@ -23,6 +25,14 @@ class Builder {
   /** foliage flag, sway weight, inner shade, snow weight */
   data: number[] = [];
   idx: number[] = [];
+  /** Subset of `idx` drawn into the shadow map; parts added while `cast` is false are left out. */
+  sidx: number[] = [];
+  cast = true;
+
+  private tris(...ids: number[]): void {
+    for (const i of ids) this.idx.push(i);
+    if (this.cast) for (const i of ids) this.sidx.push(i);
+  }
 
   vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, fol: number, sway: number, shade: number, snow: number): number {
     this.pos.push(x, y, z);
@@ -69,7 +79,7 @@ class Builder {
     }
     for (let i = 0; i < sides; i++) {
       const a = base + i * 2;
-      this.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      this.tris(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   }
 
@@ -99,7 +109,39 @@ class Builder {
       const v = flipV ? 1 - b : b;
       this.vert(x, y, z, nx, ny, nz, 0.01 + 0.48 * (a * 0.5 + 0.5), v, 1, sway * (0.35 + 0.65 * b), lerp(shade0, shade1, b), snow);
     }
-    this.idx.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    this.tris(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+  }
+
+  /**
+   * A ring of boughs radiating from the trunk and sloping down by `droop` (drop per metre). Each bough
+   * is a fan of two triangles, so the needle texture is used as a wedge that ends in a pointed tip.
+   */
+  skirt(y: number, rad: number, droop: number, segs: number, rng: Rng, sway: number, shade: number, snow: number): void {
+    const a0 = rng.range(0, TAU);
+    const step = TAU / segs;
+    for (let i = 0; i < segs; i++) {
+      const a = a0 + (i + rng.range(-0.18, 0.18)) * step;
+      const len = rad * rng.range(0.84, 1.1) * (i % 2 === 0 ? 1 : 0.86);
+      const dr = droop + rng.range(-0.07, 0.07);
+      const half = step * 0.8;
+      const yi = y + 0.04 * len + (i % 2) * 0.035 * rad;
+      const yo = y - dr * len;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // Shading normal: up and outwards, like the upper side of a drooping branch.
+      const k = 0.55 + 0.45 * dr;
+      const nl = Math.hypot(k, 1);
+      const nx = (ca * k) / nl;
+      const ny = 1 / nl;
+      const nz = (sa * k) / nl;
+      const base = this.pos.length / 3;
+      const ro = len / Math.cos(half * 0.5);
+      this.vert(ca * 0.03, yi, sa * 0.03, nx, ny, nz, 0.25, 0, 1, sway * 0.3, shade * 0.4, snow);
+      this.vert(Math.cos(a - half) * ro, yo + 0.12 * dr * len, Math.sin(a - half) * ro, nx, ny, nz, 0.01, 1, 1, sway, shade, snow);
+      this.vert(ca * len, yo, sa * len, nx, ny, nz, 0.25, 1, 1, sway, shade, snow);
+      this.vert(Math.cos(a + half) * ro, yo + 0.12 * dr * len, Math.sin(a + half) * ro, nx, ny, nz, 0.49, 1, 1, sway, shade, snow);
+      this.tris(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
   }
 
   build(): THREE.BufferGeometry {
@@ -108,49 +150,40 @@ class Builder {
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nrm), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
     g.setAttribute('aData', new THREE.BufferAttribute(new Float32Array(this.data), 4));
-    g.setIndex(this.idx.length > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.idx), 1) : new THREE.BufferAttribute(new Uint16Array(this.idx), 1));
+    g.setIndex(this.index(this.idx));
     return g;
+  }
+
+  index(list: number[]): THREE.BufferAttribute {
+    return this.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(list), 1) : new THREE.BufferAttribute(new Uint16Array(list), 1);
   }
 }
 
 function buildConifer(sp: SpeciesShape, rng: Rng, b: Builder): void {
   const H = sp.height;
   const R = sp.crown;
-  const r0 = 0.2 + H * 0.007;
-  b.tube(0, -0.6, 0, 0, H * 0.55, 0, r0 * 1.15, r0 * 0.55, 7, 0, 0.3);
-  b.tube(0, H * 0.55, 0, 0, H * 0.985, 0, r0 * 0.55, 0.03, 5, 0.3, 1);
+  const r0 = 0.105 + H * 0.0075;
+  b.tube(0, -0.6, 0, 0, 0.9, 0, r0 * 1.4, r0, 8, 0, 0.02);
+  b.tube(0, 0.9, 0, 0, H * 0.55, 0, r0, r0 * 0.6, 7, 0.02, 0.3);
+  b.tube(0, H * 0.55, 0, 0, H * 0.97, 0, r0 * 0.6, 0.035, 5, 0.3, 1);
   const y0 = H * sp.crownBase;
   const pine = sp.crownBase > 0.35;
   const layers = pine ? 9 : 15;
+  const gap = (H * 0.965 - y0) / layers;
   for (let k = 0; k < layers; k++) {
-    const t = (k + rng.range(0, 0.5)) / layers;
-    const y = lerp(y0, H * 0.95, t);
-    // Pines carry a rounded crown high up; spruces and firs are a long cone.
-    const prof = pine ? Math.sin(Math.PI * clamp(0.12 + 0.88 * t, 0, 1)) ** 0.7 * (1 - 0.35 * t) : Math.pow(1 - t, 0.82) * (0.9 + 0.1 * Math.sin(k * 2.4));
-    const rad = Math.max(0.35, R * prof * rng.range(0.82, 1.12));
-    const count = t > 0.85 ? 4 : pine ? 5 : 6;
-    const a0 = rng.range(0, TAU);
-    const droop = (pine ? 0.08 : 0.34) * (1 - 0.6 * t) + rng.range(-0.05, 0.05);
-    for (let j = 0; j < count; j++) {
-      const a = a0 + (j / count) * TAU + rng.range(-0.25, 0.25);
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const len = rad * rng.range(0.85, 1.1);
-      // Branch direction: outwards and slightly down; side vector horizontal.
-      const dl = Math.hypot(1, droop);
-      const dx = ca / dl;
-      const dy = -droop / dl;
-      const dz = sa / dl;
-      const hw = Math.max(0.3, len * (pine ? 0.5 : 0.36));
-      const shade0 = 0.3 + 0.25 * t;
-      const shade1 = 0.82 + 0.18 * t;
-      const cy = y - rad * 0.55;
-      // Top card (seen from above and at a slant) ...
-      b.card(ca * 0.05, y, sa * 0.05, dx, dy, dz, -sa, 0.0, ca, len, hw, 0, cy, 0, 0.5 + 0.5 * t, shade0, shade1, 1);
-      // ... and a hanging curtain of needles (seen from the side).
-      const hang = Math.max(0.35, len * (pine ? 0.3 : 0.42));
-      b.card(ca * len * 0.12, y + dy * len * 0.12 + 0.04, sa * len * 0.12, dx, dy, dz, 0, -1, 0, len * 0.88, hang * 0.5, 0, cy, 0, 0.5 + 0.5 * t, shade0, shade1 * 0.92, 0.25);
-    }
+    const t = (k + rng.range(0.1, 0.5)) / layers;
+    const y = lerp(y0, H * 0.965, Math.pow(t, 0.92));
+    // Pines carry a rounded crown high up; spruces, firs and cedars are a long cone.
+    const prof = pine ? Math.pow(Math.sin(Math.PI * clamp(0.16 + 0.84 * t, 0, 1)), 0.6) * (1 - 0.25 * t) : Math.pow(1 - t, 0.78) * (0.92 + 0.08 * Math.sin(k * 2.4)) + 0.05;
+    const rad = Math.max(0.42, R * prof * rng.range(0.9, 1.08));
+    const droop = pine ? lerp(0.16, -0.1, t) : lerp(0.4, 0.8, t);
+    const segs = t > 0.8 ? 6 : pine ? 8 : 9;
+    b.skirt(y, rad, droop, segs, rng, 0.35 + 0.65 * t, lerp(0.8, 1, t), 1);
+    // A shorter ring underneath fills the crown when seen from the side and from below. It adds
+    // nothing to the tree's shadow, so the shadow pass skips it.
+    b.cast = false;
+    if (t < 0.86) b.skirt(y - gap * (pine ? 0.4 : 0.5), rad * 0.7, droop * 1.2 + 0.12, Math.max(5, segs - 3), rng, 0.35 + 0.65 * t, lerp(0.58, 0.85, t), 0.5);
+    b.cast = true;
   }
   // Leader.
   for (let j = 0; j < 3; j++) {
@@ -303,41 +336,50 @@ function paintAtlas(species: TreeSpecies, sp: SpeciesShape, aniso: number): THRE
   ctx.rect(0, 0, fw, Hh);
   ctx.clip();
   if (sp.kind === 'conifer' || species === 'juniper') {
-    // A branch seen from above: twig along +v with needles sweeping forward on both sides.
+    // A spray of needles seen from above. It grows from the bottom centre (v = 0, where it joins the
+    // tree) and ends in a pointed tip at the top. Boughs are mapped as fans, so only that wedge shows.
+    const cx = fw / 2;
+    const top = 8;
+    const bot = Hh - 2;
+    const half = (v: number): number => (fw / 2) * (v < 0.55 ? 0.07 + v * 1.0 : lerp(0.62, 0.03, Math.pow((v - 0.55) / 0.45, 1.35)));
+    const Y = (v: number): number => bot - v * (bot - top);
+    ctx.fillStyle = mixHex(sp.leafDark, 0x000000, 0.3, 0, rng);
+    ctx.beginPath();
+    ctx.moveTo(cx, bot);
+    for (let i = 0; i <= 30; i++) ctx.lineTo(cx - half(i / 30) * 0.8, Y(i / 30));
+    for (let i = 30; i >= 0; i--) ctx.lineTo(cx + half(i / 30) * 0.8, Y(i / 30));
+    ctx.closePath();
+    ctx.fill();
     ctx.lineCap = 'round';
-    const twigs: { x: number; y: number; a: number; len: number }[] = [{ x: fw / 2, y: 6, a: Math.PI / 2, len: Hh - 20 }];
-    // Side twigs.
-    for (let i = 0; i < 12; i++) {
-      const t = (i + 1) / 13;
-      const side = i % 2 === 0 ? 1 : -1;
-      twigs.push({ x: fw / 2, y: 10 + t * (Hh - 60), a: Math.PI / 2 - side * rng.range(0.6, 0.9), len: (1 - t * 0.55) * fw * 0.5 * rng.range(0.75, 1) });
-    }
-    for (const tw of twigs) {
-      const steps = Math.max(8, Math.round(tw.len / 3));
+    const twig = (x0: number, y0: number, x1: number, y1: number, v: number, dense: number): void => {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const ang = Math.atan2(y1 - y0, x1 - x0);
+      const steps = Math.max(4, Math.round(len / 3.2));
       for (let k = 0; k < steps; k++) {
         const q = k / steps;
-        const x = tw.x + Math.cos(tw.a) * tw.len * q;
-        const y = tw.y + Math.sin(tw.a) * tw.len * q;
-        for (let n = 0; n < 5; n++) {
-          const side = rng.sign();
-          const na = tw.a + side * rng.range(0.5, 1.15);
-          const nl = rng.range(9, 20) * (1 - 0.4 * q);
-          ctx.strokeStyle = mixHex(sp.leafDark, sp.leafLight, rng.range(0, 1) ** 1.4, 0.12, rng);
-          ctx.globalAlpha = 0.95;
-          ctx.lineWidth = rng.range(1.6, 2.8);
+        const x = x0 + (x1 - x0) * q;
+        const y = y0 + (y1 - y0) * q;
+        for (let n = 0; n < dense; n++) {
+          const na = ang + rng.sign() * rng.range(0.45, 1.15);
+          const nl = rng.range(8, 17) * (1 - 0.35 * q);
+          ctx.strokeStyle = mixHex(sp.leafDark, sp.leafLight, clamp(q * 0.55 + v * 0.45 + rng.range(-0.25, 0.3), 0, 1) ** 1.2, 0.1, rng);
+          ctx.lineWidth = rng.range(1.7, 2.9);
           ctx.beginPath();
           ctx.moveTo(x, y);
           ctx.lineTo(x + Math.cos(na) * nl, y + Math.sin(na) * nl);
           ctx.stroke();
         }
       }
-      ctx.strokeStyle = mixHex(sp.bark, sp.leafDark, 0.4, 0.05, rng);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(tw.x, tw.y);
-      ctx.lineTo(tw.x + Math.cos(tw.a) * tw.len * 0.92, tw.y + Math.sin(tw.a) * tw.len * 0.92);
-      ctx.stroke();
+    };
+    const rows = 36;
+    for (let i = 0; i < rows; i++) {
+      const v = (i + rng.range(0, 0.9)) / rows;
+      for (const side of [-1, 1]) {
+        const v1 = Math.min(1, v + rng.range(0.1, 0.2));
+        twig(cx, Y(v), cx + side * half(v1) * rng.range(0.8, 1.02), Y(v1), v, 4);
+      }
     }
+    twig(cx, Y(0.03), cx, Y(1), 0.7, 4);
   } else if (sp.kind === 'broadleaf') {
     // A cluster of leaves.
     for (let i = 0; i < 230; i++) {
@@ -413,5 +455,5 @@ export function buildTreeModel(species: TreeSpecies, aniso: number): TreeModel {
   else if (sp.kind === 'cactus') buildCactus(sp, rng, b);
   else buildDead(sp, rng, b);
   const geometry = b.build();
-  return { species, shape: sp, geometry, atlas: paintAtlas(species, sp, aniso), height: sp.height * 1.03, radius: Math.max(sp.crown * 1.12, 1) };
+  return { species, shape: sp, geometry, shadowIndex: b.index(b.sidx), atlas: paintAtlas(species, sp, aniso), height: sp.height * 1.03, radius: Math.max(sp.crown * 1.12, 1) };
 }

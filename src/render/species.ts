@@ -19,10 +19,10 @@ export interface SpeciesShape {
 }
 
 export const SPECIES: Record<TreeSpecies, SpeciesShape> = {
-  spruce: { kind: 'conifer', height: 17, crown: 2.7, crownBase: 0.16, leafDark: 0x16301c, leafLight: 0x3f6b33, bark: 0x4a3a2c, snow: 0, shade: 0.72 },
-  pine: { kind: 'conifer', height: 15, crown: 2.9, crownBase: 0.42, leafDark: 0x1f3a20, leafLight: 0x55783a, bark: 0x6b4a34, snow: 0, shade: 0.6 },
-  cedar: { kind: 'conifer', height: 23, crown: 3.7, crownBase: 0.22, leafDark: 0x12301f, leafLight: 0x356b3c, bark: 0x5a3a2a, snow: 0, shade: 0.8 },
-  fir_snow: { kind: 'conifer', height: 15, crown: 2.5, crownBase: 0.14, leafDark: 0x1a3328, leafLight: 0x4a6b55, bark: 0x4a3c32, snow: 0.8, shade: 0.7 },
+  spruce: { kind: 'conifer', height: 17, crown: 3.2, crownBase: 0.16, leafDark: 0x16301c, leafLight: 0x3f6b33, bark: 0x4a3a2c, snow: 0, shade: 0.72 },
+  pine: { kind: 'conifer', height: 15, crown: 3.3, crownBase: 0.42, leafDark: 0x1f3a20, leafLight: 0x55783a, bark: 0x6b4a34, snow: 0, shade: 0.6 },
+  cedar: { kind: 'conifer', height: 23, crown: 4.4, crownBase: 0.22, leafDark: 0x12301f, leafLight: 0x356b3c, bark: 0x5a3a2a, snow: 0, shade: 0.8 },
+  fir_snow: { kind: 'conifer', height: 15, crown: 3.0, crownBase: 0.14, leafDark: 0x1a3328, leafLight: 0x4a6b55, bark: 0x4a3c32, snow: 0.8, shade: 0.7 },
   birch: { kind: 'broadleaf', height: 12.5, crown: 2.6, crownBase: 0.38, leafDark: 0xb87a16, leafLight: 0xf2c53a, bark: 0xd9d6cc, snow: 0, shade: 0.5 },
   maple: { kind: 'broadleaf', height: 11.5, crown: 3.7, crownBase: 0.32, leafDark: 0x9a2c12, leafLight: 0xe8702a, bark: 0x51403a, snow: 0, shade: 0.62 },
   juniper: { kind: 'bush', height: 4.6, crown: 1.9, crownBase: 0.18, leafDark: 0x2c3f26, leafLight: 0x6b8048, bark: 0x7a6a58, snow: 0, shade: 0.55 },

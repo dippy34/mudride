@@ -85,6 +85,11 @@ void main() {
   float a = mix(1.0, tex.a, fol);
   #ifdef DEPTH_ONLY
     if (a < 0.38) discard;
+    // Sun flecks: part of the light gets through the crown, in clumps that are fixed to the tree.
+    if (fol > 0.5) {
+      vec3 cell = floor(vWorld * 2.3);
+      if (fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < 0.36) discard;
+    }
     gl_FragColor = vec4(1.0);
   #else
     #ifdef BAKE
@@ -134,6 +139,7 @@ interface SpeciesSet {
   model: TreeModel;
   impostor: THREE.WebGLRenderTarget;
   nearGeo: THREE.InstancedBufferGeometry;
+  shadowGeo: THREE.InstancedBufferGeometry;
   nearInst: THREE.InstancedBufferAttribute;
   nearInst2: THREE.InstancedBufferAttribute;
   nearMesh: THREE.Mesh;
@@ -323,9 +329,19 @@ export class Forest {
       nearMesh.frustumCulled = false;
       nearMesh.matrixAutoUpdate = false;
       f.group.add(nearMesh);
-      gfx.addCaster(nearMesh, nearDepth);
-      f.disposables.push(nearGeo);
-      f.sets.push({ model, impostor: rt, nearGeo, nearInst, nearInst2, nearMesh, nearCount: 0, materials: [farMat, farDepth, nearMat, nearDepth] });
+      // The shadow pass draws the same instances with a lighter index list, from a mesh that only
+      // the shadow camera sees.
+      const shadowGeo = new THREE.InstancedBufferGeometry();
+      shadowGeo.index = model.shadowIndex;
+      for (const name of ['position', 'normal', 'uv', 'aData', 'aInst', 'aInst2']) shadowGeo.setAttribute(name, nearGeo.getAttribute(name));
+      shadowGeo.instanceCount = 0;
+      const shadowMesh = new THREE.Mesh(shadowGeo, nearDepth);
+      shadowMesh.frustumCulled = false;
+      shadowMesh.matrixAutoUpdate = false;
+      shadowMesh.layers.set(1);
+      f.group.add(shadowMesh);
+      f.disposables.push(nearGeo, shadowGeo);
+      f.sets.push({ model, impostor: rt, nearGeo, shadowGeo, nearInst, nearInst2, nearMesh, nearCount: 0, materials: [farMat, farDepth, nearMat, nearDepth] });
       yield (si + 1) / defs.length;
     }
     return f;
@@ -373,6 +389,7 @@ export class Forest {
     let total = 0;
     for (const s of this.sets) {
       s.nearGeo.instanceCount = s.nearCount;
+      s.shadowGeo.instanceCount = s.nearCount;
       s.nearInst.clearUpdateRanges();
       s.nearInst.addUpdateRange(0, s.nearCount * 4);
       s.nearInst.needsUpdate = true;

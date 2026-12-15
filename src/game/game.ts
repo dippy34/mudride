@@ -40,6 +40,8 @@ export interface DebugOpts {
   screen?: string;
   bike?: string;
   trick?: number;
+  /** Time multiplier, for slow software-rendered test runs. */
+  speed?: number;
 }
 
 interface LoadStep {
@@ -681,7 +683,7 @@ export class Game {
     requestAnimationFrame(this.frame);
     const raw = this.lastT ? (tMs - this.lastT) / 1000 : 1 / 60;
     this.lastT = tMs;
-    const dt = clamp(raw, 0.001, 0.1);
+    const dt = clamp(raw, 0.001, 0.1) * (this.debug.speed ?? 1);
     this.clock += dt;
     this.fpsFrames++;
     this.fpsTime += raw;
@@ -762,7 +764,7 @@ export class Game {
     const g = gfx.globals;
     if (this.world?.level.env.night && this.model) {
       this.model.lamp(g.uLampPos.value, g.uLampDir.value);
-      g.uLampColor.value.setRGB(5.2, 4.7, 3.9);
+      g.uLampColor.value.setRGB(6.4, 5.8, 4.8);
     } else {
       g.uLampColor.value.setRGB(0, 0, 0);
     }
@@ -797,7 +799,8 @@ export class Game {
     const bike = session.bike;
     this.acc += dt;
     let n = 0;
-    while (this.acc >= H && n < MAX_STEPS) {
+    const maxSteps = MAX_STEPS * (this.debug.speed ?? 1);
+    while (this.acc >= H && n < maxSteps) {
       this.acc -= H;
       n++;
       copyPose(this.poseCur, this.posePrev);
@@ -818,7 +821,7 @@ export class Game {
       }
       if (live && this.state === 'ride' && session.state !== 'countdown') this.runGhost.add(session.time, this.poseCur);
     }
-    if (n === MAX_STEPS) this.acc = 0;
+    if (n >= maxSteps) this.acc = 0;
     lerpPose(this.posePrev, this.poseCur, clamp(this.acc / H, 0, 1), this.pose);
   }
 
@@ -1251,7 +1254,7 @@ export class Game {
     const cam = this.gfx.camera.position;
     const near = Math.hypot(g.x - cam.x, g.y - cam.y, g.z - cam.z);
     const apart = Math.hypot(g.x - this.pose.x, g.z - this.pose.z);
-    gm.group.visible = near > 2.2 && apart > 1.6 && near < 160;
+    gm.group.visible = near > 3.4 && apart > 2.4 && near < 160;
     if (gm.group.visible) gm.update(g, dt);
   }
 

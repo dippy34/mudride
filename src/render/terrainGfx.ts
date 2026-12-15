@@ -309,7 +309,7 @@ uniform vec3 uSand;
 uniform vec3 uSnowCol;
 uniform vec3 uForestCol;
 uniform vec4 uLines;   // tree line, snow line, forest cover, sand amount
-uniform vec4 uStyle;   // strata strength, flowers, -, -
+uniform vec4 uStyle;   // strata strength, flowers, far canopy paint strength, -
 varying vec3 vWorld;
 
 void main() {
@@ -340,14 +340,18 @@ void main() {
   vec4 nC = texture2D(uNoiseTex, wp.xz * 0.33);
   float nearF = 1.0 - smoothstep(28.0, 120.0, dist);
   vec4 nD = mix(vec4(0.5), texture2D(uNoiseTex, wp.xz * 2.3), nearF);
+  vec4 nF = texture2D(uNoiseTex, wp.xz * 0.00117 + vec2(0.37, 0.11));
+  vec4 nT = texture2D(uNoiseTex, wp.xz * 0.023 + nB.rg * 0.05);
 
   float slope = 1.0 - N0.y;
   float alt = wp.y;
   float treeLineF = smoothstep(uLines.x - 50.0, uLines.x + 60.0, alt + (nA.r - 0.5) * 110.0);
   float ft = mix(0.74, 0.3, uLines.z);
-  float farForest = smoothstep(ft - 0.05, ft + 0.05, nA.g * 0.55 + nB.r * 0.45) * (1.0 - treeLineF) * (1.0 - smoothstep(0.3, 0.5, slope));
-  float forestAmt = mix(farForest, canopy, fine);
-  float canopyPaint = farForest * (1.0 - fine);
+  // Broad, soft-edged stands a few hundred metres across; single crowns only break up the edges.
+  float coverN = nF.r * 0.6 + nA.r * 0.4 + (nT.g - 0.45) * 0.1;
+  float farForest = smoothstep(ft - 0.06, ft + 0.06, coverN) * (1.0 - treeLineF) * (1.0 - smoothstep(0.3, 0.5, slope));
+  float forestAmt = mix(farForest * uStyle.z, canopy, fine);
+  float canopyPaint = farForest * (1.0 - fine) * uStyle.z;
 
   float rock = smoothstep(0.3, 0.5, slope + (nB.a - 0.5) * 0.26 + (nC.r - 0.5) * 0.1 + treeLineF * 0.06);
 
@@ -390,7 +394,6 @@ void main() {
   albedo = mix(albedo, snowC, snow);
 
   // Distant forest canopy painted onto the far mountains.
-  vec4 nT = texture2D(uNoiseTex, wp.xz * 0.023 + nB.rg * 0.05);
   vec3 canopyC = uForestCol * (0.62 + 0.5 * nT.r + 0.35 * nB.b);
   canopyC = mix(canopyC, uSnowCol * 0.8, uWeather.y * 0.45 * nT.r);
   albedo = mix(albedo, canopyC, canopyPaint);
@@ -557,7 +560,7 @@ export class TerrainGfx {
       uSnowCol: { value: new THREE.Color(0.86, 0.9, 0.96) },
       uForestCol: { value: forest },
       uLines: { value: new THREE.Vector4(env.treeLine, env.snowLine, env.forestCover, desert ? 0.85 : 0.0) },
-      uStyle: { value: new THREE.Vector4(desert ? 0.75 : 0.4, env.flowers, 0, 0) },
+      uStyle: { value: new THREE.Vector4(desert ? 0.75 : 0.4, env.flowers, desert ? 0.28 : 1, 0) },
     });
     this.material = new THREE.ShaderMaterial({ vertexShader: TERRAIN_VERT, fragmentShader: TERRAIN_FRAG, uniforms });
     for (const t of [textures.normal, textures.mask, textures.farNormal]) t.anisotropy = gfx.maxAnisotropy;
