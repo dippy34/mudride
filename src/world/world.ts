@@ -306,13 +306,16 @@ export async function buildWorld(def: CourseDef, progress: (p: number, label: st
   w.spawn = 'trail' in sp ? w.place({ trail: sp.trail, s: sp.s }) : { x: sp.x, z: sp.z, yaw: sp.yaw, y: hf.heightAt(sp.x, sp.z) };
   if (def.finish) w.finish = w.place(def.finish);
   for (const c of def.checkpoints ?? []) w.checkpoints.push(w.place(c));
+  // coins float above whatever is ridden there (terrain, decks, containers, kickers)
+  const top: Surface = { h: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, mat: 'dirt' };
+  const rideTop = (x: number, z: number, y: number) => Math.max(y, w.surfaceAt(x, z, y + 8, top).h);
   for (const c of def.collectibles ?? []) {
     if (c.x !== undefined && c.z !== undefined) {
-      const y = c.y ?? hf.heightAt(c.x, c.z);
+      const y = c.y ?? rideTop(c.x, c.z, hf.heightAt(c.x, c.z));
       w.collectibles.push({ x: c.x, y: y + (c.h ?? 1.2), z: c.z });
     } else {
       const p = w.place({ trail: c.trail, s: c.s ?? 0, d: c.d });
-      w.collectibles.push({ x: p.x, y: p.y + (c.h ?? 1.2), z: p.z });
+      w.collectibles.push({ x: p.x, y: rideTop(p.x, p.z, p.y) + (c.h ?? 1.2), z: p.z });
     }
   }
   for (const p of def.props ?? []) resolveProp(w, p);

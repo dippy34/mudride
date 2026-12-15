@@ -56,7 +56,7 @@ export const pinewood: CourseDef = {
   spawn: { trail: 'main', s: 3 },
   finish: { trail: 'main', s: -12 },
   checkpoints: [],
-  medals: { gold: 115, silver: 130, bronze: 155 },
+  medals: { gold: 123, silver: 138, bronze: 166 },
   tasks: [
     { id: 'finish', label: 'Reach the finish', kind: 'time', value: 999 },
     { id: 'pp', label: 'Perfect pop off a lip', kind: 'perfectPop' },

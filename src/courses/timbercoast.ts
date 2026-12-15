@@ -75,7 +75,7 @@ export const timbercoast: CourseDef = {
   spawn: { trail: 'main', s: 3 },
   finish: { trail: 'main', s: -12 },
   checkpoints: [{ trail: 'main', s: 360 }, { trail: 'main', s: 720 }],
-  medals: { gold: 125, silver: 142, bronze: 165 },
+  medals: { gold: 130, silver: 146, bronze: 175 },
   tasks: [
     { id: 'finish', label: 'Reach the beach', kind: 'time', value: 9999 },
     { id: 'drop', label: 'Clear the boardwalk drop', kind: 'clearTag', tag: 'deck' },

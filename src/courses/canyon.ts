@@ -65,11 +65,11 @@ export const canyon: CourseDef = {
   spawn: { trail: 'main', s: 3 },
   finish: { trail: 'main', s: -12 },
   checkpoints: [{ trail: 'main', s: 400 }, { trail: 'main', s: 800 }],
-  medals: { gold: 133, silver: 150, bronze: 175 },
+  medals: { gold: 138, silver: 155, bronze: 185 },
   tasks: [
     { id: 'finish', label: 'Reach the finish', kind: 'time', value: 9999 },
     { id: 'gap', label: 'Sweet-spot the Canyon Gap', kind: 'sweetChain', jumps: ['canyon-gap'] },
-    { id: 'speed', label: 'Hit 50 km/h', kind: 'speed', value: 50 },
+    { id: 'spin', label: 'Land a 360', kind: 'trick', trick: '360' },
     { id: 'clean', label: 'Clean run (no crash)', kind: 'noCrash' },
     { id: 'coins', label: 'Collect 20 coins', kind: 'collect', value: 20 },
   ],

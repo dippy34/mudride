@@ -36,7 +36,7 @@ async function run(id: string) {
     if (near) { hint = near.i; s = near.s; }
     if (s >= finS) break;
     const nextJ = world.jumps.filter((j) => j.trail === t && j.sLip > s - 1).sort((a, b) => a.sLip - b.sLip)[0];
-    const target = nextJ && nextJ.sLip - s < 50 ? nextJ.speed : (fast ? 13 : 10);
+    const target = nextJ && nextJ.sLip - s < 50 ? nextJ.speed : (fast ? 20 : 10);
     ia.pedal = bike.speed < target - 0.3 ? 1 : 0;
     ia.brake = bike.speed > target + 1.2 ? Math.min(0.7, (bike.speed - target - 1.2) * 0.4) : 0;
     const p = t.pointAt(s + 4 + bike.speed * 0.45);
