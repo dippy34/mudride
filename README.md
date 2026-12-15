@@ -91,7 +91,12 @@ resolving with ACES at the end.
   alpha-tested grass or snow fringe above the surface line; rut darkening and
   wetting; a topsoil crust band; sub-surface strata with roots; bump-perturbed
   lighting with hemisphere ambient, wet specular, a rim light at the lip, a
-  contact shadow and depth AO.
+  contact shadow and depth AO. The cut below the trail keeps a sky-lit floor
+  rather than falling to black, so the strata and the vertical erosion
+  channels down a tall face still read. The bike's headlight is a real light
+  here: a soft cone with distance falloff that runs mostly through the albedo,
+  plus a small term that does not, so it shows on dark wet ground as well as
+  on snow.
 - **Water** — the scene is copied to a half-res buffer and sampled back for
   screen-space reflection and refraction, with fresnel, depth tint, sun
   glitter, a surface line and shoreline foam.
@@ -99,7 +104,9 @@ resolving with ACES at the end.
   tonemap that pulls everything toward mid grey, and values authored to look
   right on screen come out of it as a flat wash.
 - **Post** — bright pass, a 13-tap downsample chain, tent-filter upsample bloom,
-  radial-scatter god rays from the projected sun, then a composite pass with
+  radial-scatter god rays whose contributions fall off with distance from the
+  projected sun, so shafts form around the sun and an emissive checkpoint flag
+  does not smear a beam across the frame, then a composite pass with
   ACES tonemapping, radial motion blur, chromatic aberration, lens dirt, screen
   rain and droplets, speed lines, a lift/gain/contrast/saturation grade,
   vignette, grain and scanlines.
@@ -126,6 +133,14 @@ the title screen is the real game rather than a backdrop. The garage frames
 that same scene: the bike is parked on the flattest ground the trail has and
 the camera zooms in on it, so what you are looking at while you spend coins is
 the machine itself, not a picture of one.
+
+Quality defaults to high, but a frame-time governor watches a median over a
+120-frame window and steps the setting down if the machine cannot hold a
+playable rate. It never steps back up on its own, since a machine sitting on
+the boundary would oscillate, and choosing a quality by hand locks it out.
+On a touch device the thumb pads land where the speedo and the style box
+live on desktop, so the readouts move to the edges and the dial drops to the
+bottom middle between the pads.
 
 ---
 
