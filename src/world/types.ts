@@ -22,7 +22,7 @@ export const SURFACES: Record<SurfaceMat, SurfaceInfo> = {
   metal: { friction: 0.72, rolling: 0.01, soft: 0, dust: 'none', tracks: false },
   concrete: { friction: 1.02, rolling: 0.01, soft: 0, dust: 'none', tracks: false },
   asphalt: { friction: 1.05, rolling: 0.009, soft: 0, dust: 'none', tracks: false },
-  snow: { friction: 0.62, rolling: 0.05, soft: 0.45, dust: 'snow', tracks: true },
+  snow: { friction: 0.68, rolling: 0.032, soft: 0.4, dust: 'snow', tracks: true },
   sand: { friction: 0.7, rolling: 0.09, soft: 0.4, dust: 'sand', tracks: true },
   mud: { friction: 0.6, rolling: 0.08, soft: 0.35, dust: 'mud', tracks: true },
   gravel: { friction: 0.78, rolling: 0.03, soft: 0.1, dust: 'gravel', tracks: true },

@@ -51,12 +51,18 @@ function footprint(p: PlanItem): number {
 }
 
 /** Lay out planned features along a trail, only where it runs straight enough. */
-export function layout(points: number[][], plan: PlanItem[], opts: { start?: number; end?: number; kmax?: number; spacing?: number; width?: number } = {}): FeatureDef[] {
+export function layout(points: number[][], plan: PlanItem[], opts: { start?: number; end?: number; kmax?: number; spacing?: number; width?: number; spread?: boolean } = {}): FeatureDef[] {
   const t = new Trail({ id: 'tmp', points, width: opts.width ?? 3 }, 1);
   const kmax = opts.kmax ?? 1 / 45;
   const end = t.length - (opts.end ?? 40);
-  const spacing = opts.spacing ?? 14;
+  let spacing = opts.spacing ?? 14;
   let s = opts.start ?? 30;
+  if (opts.spread) {
+    // distribute the plan over the whole trail (leave some slack for waiting on straights)
+    let used = 0, count = 0;
+    for (const p of plan) { if (p.f === 'gap') { used += p.len; continue; } used += footprint(p) + (p.f === 'jump' ? 8 : 3); count++; }
+    spacing = Math.max(spacing, ((end - s - used) / Math.max(1, count)) * 0.8);
+  }
   const out: FeatureDef[] = [];
   const DS = 0.25;
   const straightFrom = (s0: number, len: number) => {

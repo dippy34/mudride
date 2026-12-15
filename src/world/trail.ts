@@ -7,7 +7,7 @@ export type FeatureDef =
   | { type: 'jump'; at: number; height: number; lip: number; gap?: number; speed?: number; land?: number; landHeight?: number; table?: boolean; power?: number; name?: string; pit?: number; landLength?: number }
   | { type: 'rollers'; at: number; count: number; height?: number; spacing?: number; name?: string }
   | { type: 'drop'; at: number; height: number; land?: number; runup?: number; name?: string }
-  | { type: 'step'; at: number; height: number; length?: number } // smooth step up (+) or down (-) of the base line
+  | { type: 'step'; at: number; height: number; length?: number; recover?: number } // smooth step up (+) or down (-), easing back to the base line over `recover` metres
   | { type: 'bump'; at: number; height: number; length: number };
 
 export interface BermDef { from: number; to: number; height?: number; side?: 1 | -1 }
@@ -295,8 +295,13 @@ export class Trail {
           return Math.abs(u) > 1 ? 0 : f.height * (0.5 + 0.5 * Math.cos(Math.PI * u));
         });
       } else if (f.type === 'step') {
+        // Built to stay on or above the natural ground: a step-down is a gently raised approach
+        // that drops back to grade; a step-up rises at `at` and eases back down afterwards.
         const L = f.length ?? 8;
-        add(f.at, this.length, (s) => f.height * smoothstep(f.at, f.at + L, s), 'add');
+        const R = f.recover ?? 70;
+        const H = Math.abs(f.height);
+        if (f.height < 0) add(f.at - R, f.at + L, (s) => H * smoothstep(f.at - R, f.at - R * 0.35, s) * (1 - smoothstep(f.at, f.at + L, s)), 'add');
+        else add(f.at, f.at + L + 4 + R, (s) => H * smoothstep(f.at, f.at + L, s) * (1 - smoothstep(f.at + L + 4, f.at + L + 4 + R, s)), 'add');
       } else if (f.type === 'jump') {
         this.buildJump(f, add);
       } else if (f.type === 'drop') {

@@ -27,6 +27,8 @@ export interface ResolvedProp { def: PropDef; x: number; y: number; z: number; y
 export type DecorKind = string;
 
 export class World {
+  /** Ridden surface on carved trails (course override or biome default). */
+  trailMat: SurfaceMat;
   def: CourseDef;
   biome: Biome;
   hf!: Heightfield;
@@ -50,6 +52,7 @@ export class World {
   constructor(def: CourseDef) {
     this.def = def;
     this.biome = BIOMES[def.biome];
+    this.trailMat = def.trails.find((t) => t.surface)?.surface ?? this.biome.trailMat;
     this.noise = new Noise(def.seed);
   }
 
@@ -66,7 +69,7 @@ export class World {
     if (r > 0.6 && t < 0.8) return 'rock';
     if (t > 0.45) {
       if (a > 0.6 && this.biome.altStyle === 'mud') return 'mud';
-      return this.biome.trailMat;
+      return this.trailMat;
     }
     if (a > 0.6) {
       if (this.biome.altStyle === 'mud') return 'mud';

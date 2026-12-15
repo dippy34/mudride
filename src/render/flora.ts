@@ -292,8 +292,8 @@ export function buildShrub(kind: ShrubKind | 'stump' | 'fallen', variant: number
     const g = hex(biome.colors.grass);
     switch (kind) {
       case 'bush': case 'sage': case 'snowbush': case 'flower': {
-        const cA = kind === 'sage' ? hex(0x6a7a5a) : kind === 'snowbush' ? hex(0x3a4a3a) : hex(0x2e5020).lerp(g, 0.3);
-        const cB = kind === 'sage' ? hex(0xa8b08a) : kind === 'snowbush' ? hex(0xeef2f8) : hex(0x6a9a3a).lerp(g, 0.4);
+        const cA = kind === 'sage' ? hex(0x6b6a3c) : kind === 'snowbush' ? hex(0x3a4a3a) : hex(0x2e5020).lerp(g, 0.3);
+        const cB = kind === 'sage' ? hex(0xb3aa6e) : kind === 'snowbush' ? hex(0xeef2f8) : hex(0x6a9a3a).lerp(g, 0.4);
         const n = lod === 0 ? 4 : 2;
         const center = new Vector3(0, 0.3, 0);
         for (let i = 0; i < n; i++) {
