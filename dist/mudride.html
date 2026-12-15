@@ -46,6 +46,11 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
   linear-gradient(90deg,rgba(6,8,10,.92) 0%,rgba(6,8,10,.86) 34%,rgba(6,8,10,.42) 68%,rgba(6,8,10,.30) 100%),
   linear-gradient(180deg,rgba(6,8,10,.45) 0%,rgba(6,8,10,0) 28%,rgba(6,8,10,0) 62%,rgba(6,8,10,.72) 100%)}
 #s-menu .vignette{background:radial-gradient(135% 110% at 28% 45%,transparent 38%,rgba(0,0,0,.62) 100%)}
+/* the garage parks the real bike behind the left panel: keep that side clear */
+#s-garage .scrim{background:
+  linear-gradient(90deg,rgba(6,8,10,.34) 0%,rgba(6,8,10,.38) 44%,rgba(6,8,10,.86) 60%,rgba(6,8,10,.93) 100%),
+  linear-gradient(180deg,rgba(6,8,10,.80) 0%,rgba(6,8,10,.26) 24%,rgba(6,8,10,.30) 64%,rgba(6,8,10,.88) 100%)}
+#s-garage .vignette{background:radial-gradient(130% 110% at 30% 48%,transparent 42%,rgba(0,0,0,.6) 100%)}
 .grain{position:absolute;inset:0;opacity:.035;pointer-events:none;
   background-image:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 2px)}
 .kicker{font:600 11px/1 var(--mono);letter-spacing:.34em;color:var(--acc);text-transform:uppercase}
@@ -138,14 +143,18 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
 
 /* ---------- garage ---------- */
 .garage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(290px,.75fr);gap:16px;height:100%}
-@media(max-width:860px){.garage{grid-template-columns:1fr;overflow-y:auto}}
+@media(max-width:860px){.garage{grid-template-columns:1fr;overflow-y:auto}
+  .gstage{min-height:132px;max-height:30vh}}
+@media(max-height:560px){.gstage{min-height:120px;max-height:40vh}}
 .gstage{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);
-  background:radial-gradient(120% 100% at 50% 20%,#1b2026,#0b0e11 70%);min-height:220px;
+  background:linear-gradient(180deg,rgba(8,11,14,.18) 0%,rgba(8,11,14,.30) 58%,rgba(8,11,14,.72) 100%);min-height:200px;
   display:flex;align-items:center;justify-content:center}
-.gstage canvas{width:100%;height:100%;display:block}
 .gstage .name{position:absolute;left:20px;bottom:16px}
 .gstage .name h3{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .gstage .name p{color:var(--dim);font-size:12px;margin-top:3px}
+.gspec{display:flex;gap:16px;margin-top:11px;flex-wrap:wrap}
+.gspec span{font:700 12.5px/1 var(--mono);color:#fff;display:flex;flex-direction:column;gap:4px}
+.gspec i{font:600 9px/1 var(--mono);letter-spacing:.2em;color:var(--dim2);font-style:normal}
 .gside{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding-right:2px}
 .gsec{padding:13px 15px}
 .gsec h4{font:600 10.5px/1 var(--mono);letter-spacing:.2em;color:var(--dim2);margin-bottom:11px;text-transform:uppercase}
@@ -263,13 +272,15 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
 .rhead .ti h2{font-size:30px;font-weight:800;letter-spacing:-.02em}
 .rhead .ti p{color:var(--dim);font-size:13px;margin-top:3px}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:11px;margin-bottom:18px}
-.rstat{padding:13px 15px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+.rstat{padding:13px 15px;border-radius:10px;background:rgba(14,17,21,.62);border:1px solid var(--line);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .rstat .l{font:600 9.5px/1 var(--mono);letter-spacing:.2em;color:var(--dim2)}
 .rstat .v{font:800 23px/1 var(--mono);margin-top:7px}
 .rstat .v.pb{color:var(--acc2)}
 .rlist{display:flex;flex-direction:column;gap:7px;margin-bottom:18px}
 .rrow{display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:9px;
-  background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:13px}
+  background:rgba(14,17,21,.62);border:1px solid var(--line);font-size:13px;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .rrow .tick{width:19px;height:19px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
   font-size:11px;background:rgba(255,255,255,.08);color:var(--dim2)}
 .rrow.done .tick{background:var(--good);color:#06240f}
@@ -2696,17 +2707,17 @@ class Camera {
     // bias pushes the bike off-centre: used behind the menus so the action sits
     // clear of the text column instead of under it
     const bias = (settings.bias ?? 0) * this.worldWidth * 0.5;
-    this.targetX = b.x + lead + fwd * 0.8 - bias;
+    this.targetX = b.x + lead + fwd * (settings.nose ?? 0.8) - bias;
     // Sit the rider high in the frame. The ground below the trail is a shadowed
     // cut bank with nothing to look at, so the screen is better spent on sky,
     // ridgelines and whatever is coming next.
-    this.targetY = b.y + 2.9 + vertLead + airLift;
+    this.targetY = b.y + (settings.lift ?? 2.9) + vertLead + airLift;
 
     // keep the ground in frame on steep terrain
     const groundAhead = terrain ? terrain.heightAt(b.x + 10) : this.targetY;
     const groundBehind = terrain ? terrain.heightAt(b.x - 8) : this.targetY;
     const groundMid = (groundAhead + groundBehind) * 0.5;
-    this.targetY = lerp(this.targetY, groundMid + 4.6, 0.26);
+    this.targetY = lerp(this.targetY, groundMid + 4.6, settings.groundMix ?? 0.26);
 
     const speedZoom = 1 - clamp01(spd / 34) * 0.20;
     const airZoom = 1 - clamp01(bike.airHeight / 14) * 0.18;
@@ -7635,6 +7646,7 @@ class Game {
     this.env.applyBiome(this.biome, trail.seed % 97);
     this.freeRide = !!opts.freeRide;
     this.showcase = false;
+    this.parkX = null;
 
     const bikeId = this.save.data.bike;
     const bs = this.save.bikeState(bikeId);
@@ -7691,11 +7703,40 @@ class Game {
     this.showcase = true;
     this.countdown = 0;
     this.demo = { t: 0, respawn: 0, rider: new AutoRider(Math.random() * 6) };
+    this.parkX = null;
     this.setState(STATE.MENU);
+  }
+
+  // The garage shows the real machine rather than an illustration of one: park
+  // it on the flattest ground nearby, engine off, and let the camera frame it
+  // inside the stage panel.
+  tickParked(dt) {
+    const bike = this.bike, t = this.terrain, b = bike.body;
+    if (this.parkX === null || this.parkX === undefined) {
+      let best = 10, bestScore = Infinity;
+      const far = Math.min(t.finishX - 24, 190);
+      for (let x = 10; x < far; x += 2) {
+        const slope = Math.abs(t.heightAt(x + 4) - t.heightAt(x - 4));
+        const bump = Math.abs(t.heightAt(x) - (t.heightAt(x + 4) + t.heightAt(x - 4)) * 0.5);
+        const s = slope + bump * 4 + (t.inVoid && t.inVoid(x) ? 50 : 0);
+        if (s < bestScore) { bestScore = s; best = x; }
+      }
+      this.parkX = best;
+      bike.reset(best, t.heightAt(best) + 0.55, 0, 0);
+    }
+    const axes = { throttle: 0, brake: 1, lean: 0, pump: 0 };
+    bike._lastInput = axes;
+    bike.throttleTarget = 0;
+    bike.step(dt, axes, t, this.env);
+    bike.throttle = 0;
+    this.rider.update(bike, dt);
+    this.vfx.update(dt, bike, t, this.env, this.cam, this.biome);
+    for (const w of bike.wheels) w.lastImpact = 0;
   }
 
   tickShowcase(dt) {
     const bike = this.bike, t = this.terrain, d = this.demo;
+    this.parkX = null;          // so the next visit to the garage re-parks it
     d.t += dt;
     const b = bike.body;
     const axes = d.rider.step(dt, bike, t);
@@ -7745,6 +7786,7 @@ class Game {
     this.scenery.update(this.state === STATE.PAUSE ? 0 : sdt);
 
     if (playing && this.terrain) this.tickRun(sdt);
+    else if (this.showcase && this.terrain && this.state === STATE.GARAGE) this.tickParked(sdt);
     else if (this.showcase && this.terrain && this.state !== STATE.PAUSE) this.tickShowcase(sdt);
     else if (this.terrain && this.state !== STATE.PAUSE) {
       this.vfx.update(sdt, null, this.terrain, this.env, this.cam, this.biome);
@@ -8065,12 +8107,19 @@ class Game {
     if (this.state !== STATE.PAUSE && t) {
       // behind the menus the trail is scenery, so pull back and push the rider
       // over to the right, clear of the text
-      const menu = this.showcase && this.state !== STATE.PLAY && this.state !== STATE.COUNTDOWN;
+      const garage = this.showcase && this.state === STATE.GARAGE;
+      const menu = this.showcase && !garage && this.state !== STATE.PLAY && this.state !== STATE.COUNTDOWN;
+      // Positive bias moves the camera right of the rider, so the rider sits
+      // left of centre. The title text is on the left, the garage panel is on
+      // the left, so the two want opposite signs.
       cam.follow(this.bike, t, dt, {
         fov: 1,
-        shake: menu ? 0.35 : this.save.s.shake,
-        bias: menu ? -0.46 : 0,
-        zoom: menu ? 0.78 : 1,
+        shake: garage ? 0 : menu ? 0.35 : this.save.s.shake,
+        bias: garage ? -0.34 : menu ? 0.42 : 0,
+        zoom: garage ? 2.45 : menu ? 0.78 : 1,
+        lift: garage ? 0.85 : 2.9,
+        groundMix: garage ? 0 : 0.26,
+        nose: garage ? 0 : 0.8,
       });
     }
     cam.resize(r.canvas.width, r.canvas.height);
@@ -8469,9 +8518,11 @@ class UI {
     const g = this.g;
     const wrap = h('div', { class: 'panelwrap' });
     this.gStage = h('div', { class: 'gstage' });
-    this.gCanvas = h('canvas', { width: 900, height: 520 });
-    this.gName = h('div', { class: 'name' }, h('h3', {}, ''), h('p', {}, ''));
-    this.gStage.append(this.gCanvas, this.gName);
+    // No illustration here: the live machine is rendered behind this panel by
+    // the game itself, parked and lit by whatever trail is running. The stage
+    // is a frame over it, with the name and the real numbers from its spec.
+    this.gName = h('div', { class: 'name' }, h('h3', {}, ''), h('p', {}, ''), h('div', { class: 'gspec' }));
+    this.gStage.append(this.gName);
     this.gSide = h('div', { class: 'gside' });
     wrap.append(
       h('div', { class: 'phead' },
@@ -8593,7 +8644,11 @@ class UI {
     kitSec.appendChild(kg);
 
     side.append(bikeSec, statSec, upSec, paintSec, kitSec);
-    this.garageDirty = true;
+    const travel = Math.round((cur.susTravel + (upg.suspension || 0) * 0.02) * 1000);
+    this.gName.querySelector('.gspec').innerHTML = [
+      ['MASS', `${cur.mass} kg`], ['TORQUE', `${cur.torque} Nm`],
+      ['TRAVEL', `${travel} mm`], ['TOP', `${Math.round(cur.topSpeed * 3.6)} km/h`],
+    ].map(([k, v]) => `<span><i>${k}</i>${v}</span>`).join('');
   }
 
   // ======================================================================
@@ -9215,7 +9270,16 @@ for (let i = 0; i < warm; i++) { driveAuto(1 / 60); game.update(1 / 60); }
 document.body.classList.add('ready');
 requestAnimationFrame(frame);
 
-window.MUDRIDE = { game, ui, STATE };
+// `step` lets a headless capture advance the game by hand after it has clicked
+// something. With ?frames=N the render loop stops so the page stays responsive,
+// and without it rAF under a software GL driver starves every click.
+window.MUDRIDE = {
+  game, ui, STATE,
+  step(n = 60, dt = 1 / 60) {
+    for (let i = 0; i < n; i++) { driveAuto(dt); game.update(dt); game.render(dt); ui.updateHUD(dt); }
+    try { window.__SHOT = canvas.toDataURL('image/png'); } catch (err) { /* capture is optional */ }
+  },
+};
 
 </script>
 <script>

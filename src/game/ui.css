@@ -35,6 +35,11 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
   linear-gradient(90deg,rgba(6,8,10,.92) 0%,rgba(6,8,10,.86) 34%,rgba(6,8,10,.42) 68%,rgba(6,8,10,.30) 100%),
   linear-gradient(180deg,rgba(6,8,10,.45) 0%,rgba(6,8,10,0) 28%,rgba(6,8,10,0) 62%,rgba(6,8,10,.72) 100%)}
 #s-menu .vignette{background:radial-gradient(135% 110% at 28% 45%,transparent 38%,rgba(0,0,0,.62) 100%)}
+/* the garage parks the real bike behind the left panel: keep that side clear */
+#s-garage .scrim{background:
+  linear-gradient(90deg,rgba(6,8,10,.34) 0%,rgba(6,8,10,.38) 44%,rgba(6,8,10,.86) 60%,rgba(6,8,10,.93) 100%),
+  linear-gradient(180deg,rgba(6,8,10,.80) 0%,rgba(6,8,10,.26) 24%,rgba(6,8,10,.30) 64%,rgba(6,8,10,.88) 100%)}
+#s-garage .vignette{background:radial-gradient(130% 110% at 30% 48%,transparent 42%,rgba(0,0,0,.6) 100%)}
 .grain{position:absolute;inset:0;opacity:.035;pointer-events:none;
   background-image:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 2px)}
 .kicker{font:600 11px/1 var(--mono);letter-spacing:.34em;color:var(--acc);text-transform:uppercase}
@@ -127,14 +132,18 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
 
 /* ---------- garage ---------- */
 .garage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(290px,.75fr);gap:16px;height:100%}
-@media(max-width:860px){.garage{grid-template-columns:1fr;overflow-y:auto}}
+@media(max-width:860px){.garage{grid-template-columns:1fr;overflow-y:auto}
+  .gstage{min-height:132px;max-height:30vh}}
+@media(max-height:560px){.gstage{min-height:120px;max-height:40vh}}
 .gstage{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);
-  background:radial-gradient(120% 100% at 50% 20%,#1b2026,#0b0e11 70%);min-height:220px;
+  background:linear-gradient(180deg,rgba(8,11,14,.18) 0%,rgba(8,11,14,.30) 58%,rgba(8,11,14,.72) 100%);min-height:200px;
   display:flex;align-items:center;justify-content:center}
-.gstage canvas{width:100%;height:100%;display:block}
 .gstage .name{position:absolute;left:20px;bottom:16px}
 .gstage .name h3{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .gstage .name p{color:var(--dim);font-size:12px;margin-top:3px}
+.gspec{display:flex;gap:16px;margin-top:11px;flex-wrap:wrap}
+.gspec span{font:700 12.5px/1 var(--mono);color:#fff;display:flex;flex-direction:column;gap:4px}
+.gspec i{font:600 9px/1 var(--mono);letter-spacing:.2em;color:var(--dim2);font-style:normal}
 .gside{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding-right:2px}
 .gsec{padding:13px 15px}
 .gsec h4{font:600 10.5px/1 var(--mono);letter-spacing:.2em;color:var(--dim2);margin-bottom:11px;text-transform:uppercase}
@@ -252,13 +261,15 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
 .rhead .ti h2{font-size:30px;font-weight:800;letter-spacing:-.02em}
 .rhead .ti p{color:var(--dim);font-size:13px;margin-top:3px}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:11px;margin-bottom:18px}
-.rstat{padding:13px 15px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+.rstat{padding:13px 15px;border-radius:10px;background:rgba(14,17,21,.62);border:1px solid var(--line);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .rstat .l{font:600 9.5px/1 var(--mono);letter-spacing:.2em;color:var(--dim2)}
 .rstat .v{font:800 23px/1 var(--mono);margin-top:7px}
 .rstat .v.pb{color:var(--acc2)}
 .rlist{display:flex;flex-direction:column;gap:7px;margin-bottom:18px}
 .rrow{display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:9px;
-  background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:13px}
+  background:rgba(14,17,21,.62);border:1px solid var(--line);font-size:13px;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .rrow .tick{width:19px;height:19px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
   font-size:11px;background:rgba(255,255,255,.08);color:var(--dim2)}
 .rrow.done .tick{background:var(--good);color:#06240f}

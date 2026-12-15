@@ -113,4 +113,13 @@ for (let i = 0; i < warm; i++) { driveAuto(1 / 60); game.update(1 / 60); }
 document.body.classList.add('ready');
 requestAnimationFrame(frame);
 
-window.MUDRIDE = { game, ui, STATE };
+// `step` lets a headless capture advance the game by hand after it has clicked
+// something. With ?frames=N the render loop stops so the page stays responsive,
+// and without it rAF under a software GL driver starves every click.
+window.MUDRIDE = {
+  game, ui, STATE,
+  step(n = 60, dt = 1 / 60) {
+    for (let i = 0; i < n; i++) { driveAuto(dt); game.update(dt); game.render(dt); ui.updateHUD(dt); }
+    try { window.__SHOT = canvas.toDataURL('image/png'); } catch (err) { /* capture is optional */ }
+  },
+};

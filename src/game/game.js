@@ -105,6 +105,7 @@ export class Game {
     this.env.applyBiome(this.biome, trail.seed % 97);
     this.freeRide = !!opts.freeRide;
     this.showcase = false;
+    this.parkX = null;
 
     const bikeId = this.save.data.bike;
     const bs = this.save.bikeState(bikeId);
@@ -161,11 +162,40 @@ export class Game {
     this.showcase = true;
     this.countdown = 0;
     this.demo = { t: 0, respawn: 0, rider: new AutoRider(Math.random() * 6) };
+    this.parkX = null;
     this.setState(STATE.MENU);
+  }
+
+  // The garage shows the real machine rather than an illustration of one: park
+  // it on the flattest ground nearby, engine off, and let the camera frame it
+  // inside the stage panel.
+  tickParked(dt) {
+    const bike = this.bike, t = this.terrain, b = bike.body;
+    if (this.parkX === null || this.parkX === undefined) {
+      let best = 10, bestScore = Infinity;
+      const far = Math.min(t.finishX - 24, 190);
+      for (let x = 10; x < far; x += 2) {
+        const slope = Math.abs(t.heightAt(x + 4) - t.heightAt(x - 4));
+        const bump = Math.abs(t.heightAt(x) - (t.heightAt(x + 4) + t.heightAt(x - 4)) * 0.5);
+        const s = slope + bump * 4 + (t.inVoid && t.inVoid(x) ? 50 : 0);
+        if (s < bestScore) { bestScore = s; best = x; }
+      }
+      this.parkX = best;
+      bike.reset(best, t.heightAt(best) + 0.55, 0, 0);
+    }
+    const axes = { throttle: 0, brake: 1, lean: 0, pump: 0 };
+    bike._lastInput = axes;
+    bike.throttleTarget = 0;
+    bike.step(dt, axes, t, this.env);
+    bike.throttle = 0;
+    this.rider.update(bike, dt);
+    this.vfx.update(dt, bike, t, this.env, this.cam, this.biome);
+    for (const w of bike.wheels) w.lastImpact = 0;
   }
 
   tickShowcase(dt) {
     const bike = this.bike, t = this.terrain, d = this.demo;
+    this.parkX = null;          // so the next visit to the garage re-parks it
     d.t += dt;
     const b = bike.body;
     const axes = d.rider.step(dt, bike, t);
@@ -215,6 +245,7 @@ export class Game {
     this.scenery.update(this.state === STATE.PAUSE ? 0 : sdt);
 
     if (playing && this.terrain) this.tickRun(sdt);
+    else if (this.showcase && this.terrain && this.state === STATE.GARAGE) this.tickParked(sdt);
     else if (this.showcase && this.terrain && this.state !== STATE.PAUSE) this.tickShowcase(sdt);
     else if (this.terrain && this.state !== STATE.PAUSE) {
       this.vfx.update(sdt, null, this.terrain, this.env, this.cam, this.biome);
@@ -535,12 +566,19 @@ export class Game {
     if (this.state !== STATE.PAUSE && t) {
       // behind the menus the trail is scenery, so pull back and push the rider
       // over to the right, clear of the text
-      const menu = this.showcase && this.state !== STATE.PLAY && this.state !== STATE.COUNTDOWN;
+      const garage = this.showcase && this.state === STATE.GARAGE;
+      const menu = this.showcase && !garage && this.state !== STATE.PLAY && this.state !== STATE.COUNTDOWN;
+      // Positive bias moves the camera right of the rider, so the rider sits
+      // left of centre. The title text is on the left, the garage panel is on
+      // the left, so the two want opposite signs.
       cam.follow(this.bike, t, dt, {
         fov: 1,
-        shake: menu ? 0.35 : this.save.s.shake,
-        bias: menu ? -0.46 : 0,
-        zoom: menu ? 0.78 : 1,
+        shake: garage ? 0 : menu ? 0.35 : this.save.s.shake,
+        bias: garage ? -0.34 : menu ? 0.42 : 0,
+        zoom: garage ? 2.45 : menu ? 0.78 : 1,
+        lift: garage ? 0.85 : 2.9,
+        groundMix: garage ? 0 : 0.26,
+        nose: garage ? 0 : 0.8,
       });
     }
     cam.resize(r.canvas.width, r.canvas.height);

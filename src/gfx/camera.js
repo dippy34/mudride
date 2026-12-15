@@ -58,17 +58,17 @@ export class Camera {
     // bias pushes the bike off-centre: used behind the menus so the action sits
     // clear of the text column instead of under it
     const bias = (settings.bias ?? 0) * this.worldWidth * 0.5;
-    this.targetX = b.x + lead + fwd * 0.8 - bias;
+    this.targetX = b.x + lead + fwd * (settings.nose ?? 0.8) - bias;
     // Sit the rider high in the frame. The ground below the trail is a shadowed
     // cut bank with nothing to look at, so the screen is better spent on sky,
     // ridgelines and whatever is coming next.
-    this.targetY = b.y + 2.9 + vertLead + airLift;
+    this.targetY = b.y + (settings.lift ?? 2.9) + vertLead + airLift;
 
     // keep the ground in frame on steep terrain
     const groundAhead = terrain ? terrain.heightAt(b.x + 10) : this.targetY;
     const groundBehind = terrain ? terrain.heightAt(b.x - 8) : this.targetY;
     const groundMid = (groundAhead + groundBehind) * 0.5;
-    this.targetY = lerp(this.targetY, groundMid + 4.6, 0.26);
+    this.targetY = lerp(this.targetY, groundMid + 4.6, settings.groundMix ?? 0.26);
 
     const speedZoom = 1 - clamp01(spd / 34) * 0.20;
     const airZoom = 1 - clamp01(bike.airHeight / 14) * 0.18;

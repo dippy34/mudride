@@ -273,9 +273,11 @@ export class UI {
     const g = this.g;
     const wrap = h('div', { class: 'panelwrap' });
     this.gStage = h('div', { class: 'gstage' });
-    this.gCanvas = h('canvas', { width: 900, height: 520 });
-    this.gName = h('div', { class: 'name' }, h('h3', {}, ''), h('p', {}, ''));
-    this.gStage.append(this.gCanvas, this.gName);
+    // No illustration here: the live machine is rendered behind this panel by
+    // the game itself, parked and lit by whatever trail is running. The stage
+    // is a frame over it, with the name and the real numbers from its spec.
+    this.gName = h('div', { class: 'name' }, h('h3', {}, ''), h('p', {}, ''), h('div', { class: 'gspec' }));
+    this.gStage.append(this.gName);
     this.gSide = h('div', { class: 'gside' });
     wrap.append(
       h('div', { class: 'phead' },
@@ -397,7 +399,11 @@ export class UI {
     kitSec.appendChild(kg);
 
     side.append(bikeSec, statSec, upSec, paintSec, kitSec);
-    this.garageDirty = true;
+    const travel = Math.round((cur.susTravel + (upg.suspension || 0) * 0.02) * 1000);
+    this.gName.querySelector('.gspec').innerHTML = [
+      ['MASS', `${cur.mass} kg`], ['TORQUE', `${cur.torque} Nm`],
+      ['TRAVEL', `${travel} mm`], ['TOP', `${Math.round(cur.topSpeed * 3.6)} km/h`],
+    ].map(([k, v]) => `<span><i>${k}</i>${v}</span>`).join('');
   }
 
   // ======================================================================
