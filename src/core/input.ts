@@ -116,7 +116,7 @@ export class Input {
     let lean = this.leanKb;
     let pedal = k('KeyW') ? 1 : 0;
     let brake = k('KeyS') ? 1 : 0;
-    let pop = k('Space') || k('ShiftLeft') && false;
+    let pop = k('Space');
     let noHander = k('KeyW');
     let superman = k('KeyS');
     let barspin = this.barspinEdge;

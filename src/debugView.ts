@@ -29,7 +29,7 @@ export async function debugView(params: URLSearchParams) {
   const view = new WorldView(renderer, world, q, weather);
   const post = new PostFX(renderer, view.scene, camera, q.post);
   const w = WEATHERS[weather];
-  post.setWeatherLook(w.exposure, w.bloom, weather === 'night');
+  post.setWeatherLook(w);
   if (params.get('tm')) post.setToneMapping(params.get('tm') as 'agx');
   const s = Number(params.get('s') ?? 60);
   const tr = world.main;
@@ -42,6 +42,7 @@ export async function debugView(params: URLSearchParams) {
     if (camMode === 'high') camera.position.set(p[0] - dir[0] * 40 + 30, y + 35, p[1] - dir[1] * 40);
     else if (camMode === 'top') camera.position.set(p[0] + 0.1, y + 45, p[1] + 0.1);
     else if (camMode === 'side') camera.position.set(p[0] + dir[1] * 9, y + 2.2, p[1] - dir[0] * 9);
+    else if (camMode === 'thumb') camera.position.set(p[0] - dir[0] * 11 + dir[1] * 4.5, y + 3.6, p[1] - dir[1] * 11 - dir[0] * 4.5);
     else camera.position.set(p[0] - dir[0] * 6, y + 2.3, p[1] - dir[1] * 6);
     camera.lookAt(p[0] + dir[0] * 12, y + (camMode === 'high' ? 0 : 0.6), p[1] + dir[1] * 12);
   };
@@ -60,6 +61,7 @@ export async function debugView(params: URLSearchParams) {
     info.frames = frames;
     info.fps = frames / ((now - t0 - tWorld) / 1000);
     status.textContent = `${def.name} · ${weather} · ${q.label} · world ${tWorld | 0}ms · ${renderer.info.render.calls} calls · ${(renderer.info.render.triangles / 1000) | 0}k tris`;
+    if (params.has('clean')) status.style.display = 'none';
     if (frames > 2) info.ready = true;
     requestAnimationFrame(loop);
   };

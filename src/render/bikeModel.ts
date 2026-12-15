@@ -1,7 +1,7 @@
 // Procedural mountain bike: frame, swingarm + shock, fork, wheels with knobbly tyres, drivetrain, cockpit.
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial,
-  Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3, CapsuleGeometry,
+  Object3D, Quaternion, SphereGeometry, SpotLight, TorusGeometry, Vector3, CapsuleGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BikeSpec } from '../bike/specs';
@@ -71,6 +71,8 @@ export class BikeModel {
   private headTop = new Vector3();
   private barLocalL = new Vector3();
   private barLocalR = new Vector3();
+  private barCentre = new Vector3();
+  lamp: SpotLight | null = null;
   spec: BikeSpec;
 
   constructor(spec: BikeSpec, frameColor = 0xe8452c, accentColor = 0x15181c) {
@@ -200,6 +202,7 @@ export class BikeModel {
     // stem + bars
     const stemTop = local(htTop).addScaledVector(sAx, 0.04);
     const barC = stemTop.clone().add(new Vector3(0, 0.025, 0.045));
+    this.barCentre.copy(barC);
     const bw = dj ? 0.37 : 0.39;
     const rise = dj ? 0.06 : 0.025;
     this.barLocalL.set(bw, barC.y + rise, barC.z - 0.03);
@@ -361,6 +364,26 @@ export class BikeModel {
     this.pedalR.localToWorld(out.pedalR.set(0, 0.02, 0));
     this.bike.localToWorld(out.saddle.copy(this.saddle));
     this.bike.localToWorld(out.bb.copy(this.bb));
+  }
+
+  /** Bar-mounted trail light for dusk and night rides (no shadows: cheap). */
+  setLamp(intensity: number) {
+    if (intensity <= 0) { if (this.lamp) this.lamp.visible = false; return; }
+    if (!this.lamp) {
+      const c = this.barCentre;
+      const lamp = new SpotLight(0xfff4e2, intensity, 60, 0.5, 0.75, 1.6);
+      lamp.castShadow = false;
+      lamp.position.set(0, c.y + 0.02, c.z + 0.05);
+      lamp.target.position.set(0, c.y - 1.4, c.z + 12);
+      const body = new Mesh(new CylinderGeometry(0.022, 0.026, 0.07, 12).rotateX(Math.PI / 2).translate(0, c.y + 0.035, c.z + 0.03),
+        withAtmosphere(new MeshStandardMaterial({ color: 0x15171a, roughness: 0.4, metalness: 0.6 })));
+      const lens = new Mesh(new CylinderGeometry(0.019, 0.019, 0.004, 12).rotateX(Math.PI / 2).translate(0, c.y + 0.035, c.z + 0.067),
+        new MeshStandardMaterial({ color: 0x000000, emissive: 0xfff4e2, emissiveIntensity: 6 }));
+      this.bars.add(lamp, lamp.target, body, lens);
+      this.lamp = lamp;
+    }
+    this.lamp.visible = true;
+    this.lamp.intensity = intensity;
   }
 
   dispose() {

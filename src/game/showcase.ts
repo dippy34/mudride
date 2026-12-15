@@ -34,7 +34,7 @@ export class Showcase {
     this.view = new WorldView(renderer, world, q, weather);
     this.post = new PostFX(renderer, this.view.scene, this.camera, { ...q.post, speedBlur: false });
     const w = WEATHERS[weather];
-    this.post.setWeatherLook(w.exposure, w.bloom, !!w.night);
+    this.post.setWeatherLook(w);
     this.bike = new BikeModel(spec, frame, accent);
     this.rider = new RiderModel(outfit, true);
     this.view.scene.add(this.bike.root, this.rider.group);

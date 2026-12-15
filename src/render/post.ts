@@ -1,20 +1,32 @@
-// Post-processing chain: AO, speed blur, depth of field, bloom, exposure, AgX tone mapping, grade, vignette, SMAA.
-import { HalfFloatType, Uniform, Vector2, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+// Post-processing chain: AO, speed blur, depth of field, bloom, exposure, tone mapping (neutral by default), grade, vignette, SMAA.
+import { Color, HalfFloatType, Uniform, Vector2, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import {
   BlendFunction, BloomEffect, DepthOfFieldEffect, Effect, EffectAttribute, EffectComposer, EffectPass, RenderPass,
   SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import type { WeatherParams } from './atmosphere';
 
 class ExposureEffect extends Effect {
   constructor() {
     super('Exposure', /* glsl */ `
 uniform float exposure;
+uniform vec3 whiteBalance;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  outputColor = vec4(inputColor.rgb * exposure, inputColor.a);
-}`, { uniforms: new Map([['exposure', new Uniform(1)]]) });
+  outputColor = vec4(inputColor.rgb * exposure * whiteBalance, inputColor.a);
+}`, { uniforms: new Map<string, Uniform>([['exposure', new Uniform(1)], ['whiteBalance', new Uniform(new Vector3(1, 1, 1))]]) });
   }
   set exposure(v: number) { (this.uniforms.get('exposure') as Uniform).value = v; }
+  /** Partial camera white balance against the key light, so low warm sun doesn't turn everything red. */
+  setWhiteBalance(lightHex: number, strength: number) {
+    const c = new Color(lightHex);
+    const lum = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+    const g = new Vector3(lum / Math.max(c.r, 1e-3), lum / Math.max(c.g, 1e-3), lum / Math.max(c.b, 1e-3));
+    g.set(g.x ** strength, g.y ** strength, g.z ** strength);
+    g.divideScalar(g.x * 0.2126 + g.y * 0.7152 + g.z * 0.0722);
+    g.clampScalar(0.6, 1.8);
+    ((this.uniforms.get('whiteBalance') as Uniform).value as Vector3).copy(g);
+  }
 }
 
 class GradeEffect extends Effect {
@@ -29,18 +41,20 @@ uniform float time;
 uniform float flash;
 float hashG(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec3 c = inputColor.rgb;
+  // grading runs on linear values: saturation around luminance, contrast as a power curve pivoting
+  // on mid grey (0.18) so shadows keep their colour instead of being clipped to a single channel
+  vec3 c = max(inputColor.rgb, 0.0);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, saturation);
-  c = (c - 0.5) * contrast + 0.5;
+  c = max(mix(vec3(l), c, saturation), 0.0);
+  c = 0.18 * pow(c / 0.18, vec3(contrast));
   c = c * gain + lift * (1.0 - c);
-  c += (hashG(uv * 913.7) - 0.5) * grain;
+  c += (hashG(uv * 913.7) - 0.5) * grain * sqrt(max(l, 0.0004)); // roughly even grain in display space
   c = mix(c, vec3(1.0), flash);
   outputColor = vec4(clamp(c, 0.0, 1.0), inputColor.a);
 }`, {
       uniforms: new Map<string, Uniform>([
         ['saturation', new Uniform(1.08)], ['contrast', new Uniform(1.04)], ['lift', new Uniform([0, 0, 0])],
-        ['gain', new Uniform([1, 1, 1])], ['grain', new Uniform(0.018)], ['time', new Uniform(0)], ['flash', new Uniform(0)],
+        ['gain', new Uniform([1, 1, 1])], ['grain', new Uniform(0.04)], ['time', new Uniform(0)], ['flash', new Uniform(0)],
       ]),
     });
   }
@@ -129,11 +143,13 @@ export class PostFX {
     }
   }
 
-  setWeatherLook(exposure: number, bloom: number, night: boolean) {
-    this.exposure.exposure = exposure;
-    if (this.bloom) this.bloom.intensity = bloom;
+  setWeatherLook(w: Pick<WeatherParams, 'exposure' | 'bloom' | 'night' | 'sunColor'>) {
+    const night = !!w.night;
+    this.exposure.exposure = w.exposure;
+    this.exposure.setWhiteBalance(w.sunColor, night ? 0 : 0.35);
+    if (this.bloom) this.bloom.intensity = w.bloom;
     this.grade.u('saturation').value = night ? 0.95 : 1.04;
-    this.grade.u('contrast').value = night ? 1.02 : 1.05;
+    this.grade.u('contrast').value = night ? 1.04 : 1.1;
     this.grade.u('lift').value = night ? [0.005, 0.008, 0.02] : [0.0, 0.0, 0.004];
   }
 

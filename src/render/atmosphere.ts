@@ -22,13 +22,13 @@ export interface WeatherParams {
 
 export const WEATHERS: Record<WeatherId, WeatherParams> = {
   clear: { label: 'Clear', sunElev: 44, sunAz: 140, sunColor: 0xfff1de, sunIntensity: 3.4, zenith: 0x2a66c2, horizon: 0xb6d2ee, ground: 0x707c84, glow: 0.7, fogDensity: 0.00055, fogFalloff: 0.010, cloudCover: 0.32, cloudColor: 0xffffff, cloudShade: 0x8794a8, cloudSpeed: 1, ambient: 1.0, exposure: 1.0, bloom: 0.35, precip: 'none', precipRate: 0, wet: 0, stars: 0, wind: 0.45, sunSize: 0.012 },
-  morning: { label: 'Morning mist', sunElev: 14, sunAz: 100, sunColor: 0xffd4a4, sunIntensity: 2.8, zenith: 0x4677bd, horizon: 0xdce0e4, ground: 0x6a6e70, glow: 1.2, fogDensity: 0.0022, fogFalloff: 0.028, cloudCover: 0.22, cloudColor: 0xfff2e4, cloudShade: 0x98a0b0, cloudSpeed: 0.6, ambient: 0.95, exposure: 1.05, bloom: 0.5, precip: 'none', precipRate: 0, wet: 0.25, stars: 0, wind: 0.2, sunSize: 0.013 },
-  golden: { label: 'Golden hour', sunElev: 8, sunAz: 250, sunColor: 0xffaa5e, sunIntensity: 3.0, zenith: 0x355ea6, horizon: 0xf0c08a, ground: 0x5a5048, glow: 1.7, fogDensity: 0.0009, fogFalloff: 0.012, cloudCover: 0.38, cloudColor: 0xffcf9c, cloudShade: 0x7a6676, cloudSpeed: 0.8, ambient: 0.75, exposure: 1.1, bloom: 0.6, precip: 'none', precipRate: 0, wet: 0, stars: 0, wind: 0.35, sunSize: 0.014 },
+  morning: { label: 'Morning mist', sunElev: 20, sunAz: 100, sunColor: 0xffe0bc, sunIntensity: 2.9, zenith: 0x4677bd, horizon: 0xdce0e4, ground: 0x6a6e70, glow: 1.2, fogDensity: 0.0022, fogFalloff: 0.028, cloudCover: 0.22, cloudColor: 0xfff2e4, cloudShade: 0x98a0b0, cloudSpeed: 0.6, ambient: 1.05, exposure: 1.05, bloom: 0.5, precip: 'none', precipRate: 0, wet: 0.25, stars: 0, wind: 0.2, sunSize: 0.013 },
+  golden: { label: 'Golden hour', sunElev: 10, sunAz: 250, sunColor: 0xffc890, sunIntensity: 3.1, zenith: 0x3a64aa, horizon: 0xf2ca9c, ground: 0x5a5048, glow: 1.7, fogDensity: 0.0009, fogFalloff: 0.012, cloudCover: 0.38, cloudColor: 0xffd4a6, cloudShade: 0x7a6e7c, cloudSpeed: 0.8, ambient: 0.9, exposure: 1.1, bloom: 0.6, precip: 'none', precipRate: 0, wet: 0, stars: 0, wind: 0.35, sunSize: 0.014 },
   overcast: { label: 'Overcast', sunElev: 52, sunAz: 160, sunColor: 0xe2e6ec, sunIntensity: 0.95, zenith: 0x8692a0, horizon: 0xbcc4cc, ground: 0x6a7076, glow: 0.12, fogDensity: 0.0013, fogFalloff: 0.010, cloudCover: 0.95, cloudColor: 0xd0d4da, cloudShade: 0x6c7280, cloudSpeed: 1.2, ambient: 1.35, exposure: 1.12, bloom: 0.25, precip: 'none', precipRate: 0, wet: 0.2, stars: 0, wind: 0.6, sunSize: 0.012 },
   rain: { label: 'Rain', sunElev: 48, sunAz: 160, sunColor: 0xc8d0da, sunIntensity: 0.55, zenith: 0x5a6470, horizon: 0x8c949c, ground: 0x50565c, glow: 0.08, fogDensity: 0.0032, fogFalloff: 0.012, cloudCover: 1.0, cloudColor: 0x9ca2aa, cloudShade: 0x4c525a, cloudSpeed: 1.8, ambient: 1.15, exposure: 1.3, bloom: 0.25, precip: 'rain', precipRate: 1, wet: 1, stars: 0, wind: 0.9, sunSize: 0.012 },
   fog: { label: 'Fog', sunElev: 30, sunAz: 120, sunColor: 0xf4f0e8, sunIntensity: 1.1, zenith: 0xa6b2be, horizon: 0xcad0d6, ground: 0x8a9096, glow: 0.35, fogDensity: 0.0075, fogFalloff: 0.018, cloudCover: 0.7, cloudColor: 0xe4e8ec, cloudShade: 0x9098a2, cloudSpeed: 0.4, ambient: 1.2, exposure: 1.08, bloom: 0.45, precip: 'none', precipRate: 0, wet: 0.5, stars: 0, wind: 0.15, sunSize: 0.012 },
-  dusk: { label: 'Dusk', sunElev: 1.5, sunAz: 265, sunColor: 0xff7438, sunIntensity: 1.7, zenith: 0x222c58, horizon: 0xee865a, ground: 0x302828, glow: 2.2, fogDensity: 0.0011, fogFalloff: 0.012, cloudCover: 0.45, cloudColor: 0xff946a, cloudShade: 0x463656, cloudSpeed: 0.6, ambient: 0.5, exposure: 1.3, bloom: 0.75, precip: 'none', precipRate: 0, wet: 0, stars: 0.25, wind: 0.3, sunSize: 0.016 },
-  night: { label: 'Night', sunElev: 38, sunAz: 210, sunColor: 0x9cb4e8, sunIntensity: 0.32, zenith: 0x040914, horizon: 0x13203a, ground: 0x07090e, glow: 0.35, fogDensity: 0.0009, fogFalloff: 0.012, cloudCover: 0.28, cloudColor: 0x2c3850, cloudShade: 0x0c1220, cloudSpeed: 0.5, ambient: 0.22, exposure: 1.55, bloom: 0.9, precip: 'none', precipRate: 0, wet: 0.1, stars: 1, wind: 0.25, sunSize: 0.008, night: true },
+  dusk: { label: 'Dusk', sunElev: 4, sunAz: 265, sunColor: 0xffa070, sunIntensity: 2.1, zenith: 0x2c3c74, horizon: 0xf0a07a, ground: 0x3c3a44, glow: 2.0, fogDensity: 0.0011, fogFalloff: 0.012, cloudCover: 0.45, cloudColor: 0xffa682, cloudShade: 0x4c4466, cloudSpeed: 0.6, ambient: 1.6, exposure: 1.3, bloom: 0.7, precip: 'none', precipRate: 0, wet: 0, stars: 0.25, wind: 0.3, sunSize: 0.016 },
+  night: { label: 'Night', sunElev: 38, sunAz: 210, sunColor: 0x9cb4e8, sunIntensity: 0.32, zenith: 0x040914, horizon: 0x13203a, ground: 0x07090e, glow: 0.35, fogDensity: 0.0009, fogFalloff: 0.012, cloudCover: 0.28, cloudColor: 0x2c3850, cloudShade: 0x0c1220, cloudSpeed: 0.5, ambient: 0.4, exposure: 1.6, bloom: 0.9, precip: 'none', precipRate: 0, wet: 0.1, stars: 1, wind: 0.25, sunSize: 0.008, night: true },
   snow: { label: 'Snowfall', sunElev: 26, sunAz: 150, sunColor: 0xe8eef6, sunIntensity: 1.25, zenith: 0x98a6b8, horizon: 0xd2dae4, ground: 0x9aa2ac, glow: 0.3, fogDensity: 0.0036, fogFalloff: 0.010, cloudCover: 0.88, cloudColor: 0xe6eaf0, cloudShade: 0x8a94a4, cloudSpeed: 0.8, ambient: 1.3, exposure: 1.1, bloom: 0.35, precip: 'snow', precipRate: 1, wet: 0, stars: 0, wind: 0.5, sunSize: 0.012 },
 };
 
@@ -137,6 +137,8 @@ uniform float uStars;
 uniform float uSunSize;
 uniform float uSunDisk;
 uniform float uNight;
+uniform float uEnvDesat;
+uniform vec3 uBounce;
 varying vec3 vDir;
 
 float cloudDensity(vec2 p) {
@@ -189,6 +191,12 @@ void main() {
       col = mix(col, cc, a);
     }
   }
+  if (uEnvDesat > 0.0) {
+    // image-based lighting: soften the blue cast of shade and add bounce light from the ground
+    float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(col, vec3(l), uEnvDesat);
+    col = mix(col, uBounce, smoothstep(0.02, -0.3, rd.y));
+  }
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -206,6 +214,8 @@ export class Atmosphere {
   private envSky: Mesh;
   envRT: WebGLRenderTarget | null = null;
   shadowSize = 70;
+  /** Linear albedo of the dominant ground, used for bounce light in the environment map. */
+  groundAlbedo = new Color(0x6a6e58);
   private lightRight = new Vector3();
   private lightUp = new Vector3();
   time = 0;
@@ -224,6 +234,8 @@ export class Atmosphere {
         uSunSize: { value: 0.012 },
         uSunDisk: { value: 1 },
         uNight: { value: 0 },
+        uEnvDesat: { value: 0 },
+        uBounce: { value: new Color() },
       },
       side: BackSide,
       depthWrite: false,
@@ -235,7 +247,7 @@ export class Atmosphere {
     this.sky.scale.setScalar(5000);
     scene.add(this.sky);
     const envMat = this.skyMat.clone();
-    envMat.uniforms = { ...this.skyMat.uniforms, uSunDisk: { value: 0.12 } };
+    envMat.uniforms = { ...this.skyMat.uniforms, uSunDisk: { value: 0.12 }, uEnvDesat: { value: 0.3 }, uBounce: { value: new Color() } };
     this.envSky = new Mesh(geo, envMat);
     this.envSky.scale.setScalar(100);
     this.envScene.add(this.envSky);
@@ -285,7 +297,14 @@ export class Atmosphere {
     sm.uSunSize.value = w.sunSize;
     sm.uNight.value = w.night ? 1 : 0;
     const em = (this.envSky.material as ShaderMaterial).uniforms;
-    for (const k of Object.keys(sm)) if (k !== 'uSunDisk') em[k] = sm[k];
+    for (const k of Object.keys(sm)) if (k !== 'uSunDisk' && k !== 'uEnvDesat' && k !== 'uBounce') em[k] = sm[k];
+    // ground bounce: ground albedo lit by sun + sky, desaturated
+    const b = (em.uBounce.value as Color).copy(this.groundAlbedo);
+    const sunK = w.sunIntensity * Math.max(Math.sin(el), 0.06) * (w.night ? 0.6 : 1);
+    const irr = new Color().copy(u.uSunColor.value).multiplyScalar(sunK).add(new Color().copy(u.uZenith.value).multiplyScalar(1.3));
+    b.multiply(irr).multiplyScalar(0.45);
+    const bl = b.r * 0.2126 + b.g * 0.7152 + b.b * 0.0722;
+    b.lerp(new Color(bl, bl, bl), 0.5);
     this.sun.color.copy(toLin(w.sunColor));
     this.sun.intensity = w.sunIntensity;
     u.uSunInt.value = w.sunIntensity;

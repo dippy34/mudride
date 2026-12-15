@@ -224,7 +224,7 @@ export class TerrainRenderer {
       uMacro: { value: macro },
       uAlb: { value: arrays.albedo },
       uNrm: { value: arrays.normal },
-      uTiles: v4([b.baseStyle === 'concrete' ? 4 : 3.2, b.trailMat === 'concrete' || b.trailMat === 'asphalt' ? 4 : 2.6, 5, 3.4]),
+      uTiles: v4([b.baseStyle === 'concrete' ? 4 : 3.2, world.trailMat === 'concrete' || world.trailMat === 'asphalt' ? 4 : 2.6, 5, 3.4]),
       uTint: { value: new Color(1, 1, 1) },
       uWetBias: { value: b.id === 'rainforest' ? 0.25 : 0 },
       uDetail: { value: 1 },

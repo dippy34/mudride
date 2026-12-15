@@ -21,7 +21,7 @@ export function layerSpecs(world: World): LayerSpec[] {
   const b = world.biome;
   const c = b.colors;
   const baseKind: MatKind = b.baseStyle === 'moss' ? 'moss' : b.baseStyle === 'sand' ? 'sand' : b.baseStyle === 'snow' ? 'snow' : b.baseStyle === 'concrete' ? 'concrete' : 'grass';
-  const tm = b.trailMat;
+  const tm = world.trailMat;
   const trailKind: MatKind = tm === 'mud' ? 'mud' : tm === 'sand' ? 'sand' : tm === 'snow' ? 'snow' : tm === 'concrete' ? 'concrete' : tm === 'asphalt' ? 'asphalt' : tm === 'gravel' ? 'gravel' : 'dirt';
   const altKind: MatKind = b.altStyle === 'mud' ? 'mud' : b.altStyle === 'snow' ? 'snow' : b.altStyle === 'sand' ? 'sand' : 'gravel';
   const darker = (h: number, k: number) => new Color(h).multiplyScalar(k).getHex();
@@ -58,6 +58,8 @@ export class WorldView {
     const scene = this.scene;
     scene.fog = new FogExp2(0xffffff, 0.001);
     this.atmos = new Atmosphere(renderer, scene);
+    const bc = world.biome.colors;
+    this.atmos.groundAlbedo.setHex(world.biome.baseStyle === 'concrete' ? 0x8a8a86 : bc.grass);
     this.atmos.setShadowMapSize(q.shadowSize, q.shadows);
     this.arrays = bakeMaterialArrays(renderer, layerSpecs(world), q.texSize);
     this.macro = bakeMacroNoise(renderer);

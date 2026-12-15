@@ -206,7 +206,7 @@ export class Ride {
     const q = { ...cfg.quality.post, speedBlur: cfg.quality.post.speedBlur && settings.data.motionBlur };
     this.post = new PostFX(renderer, this.view.scene, this.camera, q);
     const w = WEATHERS[cfg.weather];
-    this.post.setWeatherLook(w.exposure, w.bloom, !!w.night);
+    this.post.setWeatherLook(w);
     this.rig = new CameraRig(this.camera, cfg.world);
     this.rig.mode = settings.data.camera;
     this.rig.fovBase = settings.data.fov;
@@ -217,6 +217,8 @@ export class Ride {
     this.view.scene.add(this.bikeModel.root, this.rider.group);
     this.bikeModel.root.traverse((o) => { o.castShadow = true; });
     this.rider.group.traverse((o) => { o.castShadow = true; });
+    // trail light when it gets dark (added before first render so shaders compile once)
+    if (w.night || cfg.weather === 'dusk') this.bikeModel.setLamp(w.night ? 110 : 70);
     this.tumble = new BikeTumble(cfg.world, cfg.bike);
     if (cfg.ghost && settings.data.ghost) {
       this.ghostBike = new BikeModel(cfg.bike, cfg.ghost.frame, cfg.ghost.accent);

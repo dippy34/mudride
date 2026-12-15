@@ -8,7 +8,9 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run.mjs sim && node tests/run.mjs autoride all",
+    "test:structures": "node tests/run.mjs structs harbour"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "5.3.1",
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@types/three": "0.187.0",
+    "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vite": "7.3.8"
   }
