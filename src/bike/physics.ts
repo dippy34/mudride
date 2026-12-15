@@ -375,11 +375,16 @@ export class BikePhysics {
         target = -14 * DEG * Math.min(1, (inp.lean - 0.2) / 0.6 + 0.35);
         gain = 0.9;
       }
+      let neutral = false;
+      if (target === null && Math.abs(inp.lean) <= 0.2 && ((wr.contact && !wf.contact && rel > 5 * DEG) || (wf.contact && !wr.contact && rel < -5 * DEG))) {
+        // hands-off rider: shift weight to put the lifted wheel back down (no runaway wheelies/endos)
+        target = 0; gain = 0.75; neutral = true;
+      }
       if (target !== null) {
         // gravity feed-forward about the pivot wheel keeps the balance point steady
         let ff = 0;
-        const pivot = target > 0 ? wr : wf;
-        if (pivot.contact && !(target > 0 ? wf.contact : wr.contact)) {
+        const pivot = wr.contact && !wf.contact ? wr : wf.contact && !wr.contact ? wf : target > 0 ? wr : wf;
+        if (!neutral && pivot.contact && !(pivot === wr ? wf.contact : wr.contact)) {
           const cpx = pivot.center.x - pivot.normal.x * s.wheelR, cpz = pivot.center.z - pivot.normal.z * s.wheelR;
           const fl2 = Math.hypot(f.x, f.z) || 1;
           const off = ((this.pos.x - cpx) * f.x + (this.pos.z - cpz) * f.z) / fl2;
@@ -555,7 +560,7 @@ export class BikePhysics {
           }
           const err = traj - bodyPitch;
           const assist = 2.2 + this.airAssist * 2.5;
-          rateNU = approach(rateNU, clamp(err * assist, -3, 3), (6 + this.airAssist * 8) * dt);
+          rateNU = approach(rateNU, clamp(err * assist, -3, 3), (9 + this.airAssist * 10) * dt);
         } else {
           rateNU *= Math.exp(-dt / 0.45);
         }
@@ -697,7 +702,8 @@ export class BikePhysics {
     for (const wh of [wf, wr]) if (wh.contact) { nx += wh.normal.x; ny += wh.normal.y; nz += wh.normal.z; }
     if (nx === 0 && ny === 0 && nz === 0) { nx = this.u.x; ny = this.u.y; nz = this.u.z; }
     const dir = _v1.set(nx, ny, nz).normalize().lerp(UP, 0.5).normalize();
-    // don't add pop when already moving up fast relative to it (prevents double pops)
+    // a lip already provides most of the lift: popping off a ramp adds less than on the flat
+    v *= clamp(1 - Math.max(0, this.vel.y) * 0.12, 0.6, 1);
     this.vel.addScaledVector(dir, v);
     if (bunny) {
       // level out: rear follows the front up
@@ -735,6 +741,11 @@ export class BikePhysics {
         if (c.tag && this.pos.x > c.minX - 1.5 && this.pos.x < c.maxX + 1.5 && this.pos.z > c.minZ - 1.5 && this.pos.z < c.maxZ + 1.5 && this.pos.y < c.maxY + 2.5) { this.launchTag = c.tag; break; }
       }
     }
+    // the rider soaks up crest rotation with arms and legs: bleed off most of the pitch rate the
+    // ground imparted at take-off (rollers and lip transitions would otherwise spin the bike)
+    const nu = -this.w.dot(this.l);
+    const keep = clamp(nu * (this.popped ? 0.55 : 0.3), -0.9, 1.4);
+    this.w.addScaledVector(this.l, nu - keep);
     const lip = Math.atan2(this.vel.y, Math.hypot(this.vel.x, this.vel.z)) / DEG;
     this.events.push({ t: 'takeoff', speed: this.speed, lip, vy: this.vel.y });
   }

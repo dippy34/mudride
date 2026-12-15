@@ -38,10 +38,11 @@ function footprint(p: PlanItem): number {
       const lip = ((p.lip ?? 28) * Math.PI) / 180;
       const lt = ((p.power ?? 2) * p.h) / Math.tan(lip);
       const v = p.speed / 3.6;
-      const gap = Math.max(1.5, v * v * Math.sin(2 * lip) / 9.81 * 0.55);
-      return lt + gap + (p.h * 0.95) / Math.tan(((p.land ?? 28) * Math.PI) / 180) + 4;
+      const vl2 = Math.max(4, v * v - 2 * 9.81 * p.h * 0.95);
+      const gap = Math.max(1.5, (vl2 * Math.sin(2 * lip * 0.9)) / 9.81 * 0.8);
+      return lt + gap + (2.0 * p.h * 0.92) / Math.tan(((p.land ?? 28) * Math.PI) / 180) + 5;
     }
-    case 'rollers': return (p.sp ?? 5) * p.n + 2;
+    case 'rollers': return Math.max(p.sp ?? 6, 4 + (p.h ?? 0.6) * 4.5) * p.n + 2;
     case 'drop': return p.h / Math.tan((10 * Math.PI) / 180) + (p.runup ?? 7) + 9;
     case 'bump': return p.len + 2;
     case 'step': return (p.len ?? 8) + 2;

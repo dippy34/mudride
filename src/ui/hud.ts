@@ -191,7 +191,7 @@ export class Hud {
       c.beginPath(); c.arc(cp.x, cp.z, 7 / scale, 0, Math.PI * 2); c.fill();
     });
     const f = r.world.finish;
-    if (f && r.isRace) {
+    if (f && r.hasFinish) {
       c.fillStyle = '#ffffff'; c.beginPath(); c.arc(f.x, f.z, 9 / scale, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#ff6a2b'; c.beginPath(); c.arc(f.x, f.z, 5 / scale, 0, Math.PI * 2); c.fill();
     }

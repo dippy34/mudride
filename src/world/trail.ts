@@ -270,17 +270,19 @@ export class Trail {
   private buildFeatures() {
     const n = this.n;
     const dy = this.dy;
+    // step offsets accumulate separately so later features sit on the stepped base line
+    const stepOff = new Float32Array(n);
     const add = (from: number, to: number, fn: (s: number) => number, mode: 'max' | 'add' = 'max') => {
       const i0 = Math.max(0, Math.floor(from / DS)), i1 = Math.min(n - 1, Math.ceil(to / DS));
       for (let i = i0; i <= i1; i++) {
         const v = fn(i * DS);
-        if (mode === 'add') dy[i] += v;
+        if (mode === 'add') stepOff[i] += v;
         else if (Math.abs(v) > Math.abs(dy[i]) || (v < 0 && dy[i] === 0)) dy[i] = v;
       }
     };
     for (const f of this.def.features ?? []) {
       if (f.type === 'rollers') {
-        const h = f.height ?? 0.7, sp = f.spacing ?? 5;
+        const h = f.height ?? 0.7, sp = Math.max(f.spacing ?? 6, 4 + h * 4.5);
         add(f.at, f.at + sp * f.count, (s) => {
           const u = (s - f.at) / sp;
           if (u < 0 || u > f.count) return 0;
@@ -326,6 +328,7 @@ export class Trail {
         this.jumps.push({ name: f.name, sStart: s0, sLip, sKnuckle: sK, sEnd: sK + Ll, sweetFrom: sK + 0.15 * Ll, sweetTo: sK + 0.7 * Ll, speed: v, height: H });
       }
     }
+    for (let i = 0; i < n; i++) dy[i] += stepOff[i];
   }
 
   private buildJump(f: Extract<FeatureDef, { type: 'jump' }>, add: (from: number, to: number, fn: (s: number) => number, mode?: 'max' | 'add') => void) {
@@ -337,49 +340,59 @@ export class Trail {
     const sLip = s0 + Lt;
     const Hl = f.landHeight ?? H * 0.92;
     const beta = ((f.land ?? 28) * Math.PI) / 180;
-    const Ll = f.landLength ?? Hl / Math.tan(beta);
+    // curved landing: steepest (beta) right after the knuckle, easing into the run-out
+    const LP = 1.8;
+    const Ll = f.landLength ?? (2.0 * Hl) / Math.tan(beta);
+    const landAt = (x: number) => (x <= 0 ? Hl : x >= Ll ? 0 : Hl * Math.pow(1 - x / Ll, LP));
     const gamma = Math.atan(this.baseSlope(sLip + 4, 8));
-    const aAbs = Math.atan(Math.tan(gamma) + Math.tan(alpha));
-    const sweetFrac = 0.33;
+    const sweetFrac = 0.3;
+    // design speed = approach speed at the foot of the ramp. Climbing the lip costs speed
+    // (v_lip^2 = v^2 - 2gH) and the transition/suspension soak up a little launch angle.
+    // Gaps are sized for an un-popped launch landing early on the ramp; a pop carries further.
+    const alphaEff = alpha * 0.9;
+    const lipV = (va: number) => Math.sqrt(Math.max(4, va * va - 2 * G * H * 0.95)) * 0.98;
+    const aAbs = Math.atan(Math.tan(gamma) + Math.tan(alphaEff));
     let gap: number;
     let v: number;
-    const c = H - (1 - sweetFrac) * Hl;
+    const c = H - landAt(sweetFrac * Ll);
     if (f.gap !== undefined) {
       gap = f.gap;
       const u = gap + sweetFrac * Ll;
-      const denom = 2 * Math.cos(aAbs) ** 2 * (Math.tan(alpha) * u + c);
-      v = Math.sqrt((G * u * u) / Math.max(0.1, denom));
+      const denom = 2 * Math.cos(aAbs) ** 2 * (Math.tan(alphaEff) * u + c);
+      const vl = Math.sqrt((G * u * u) / Math.max(0.1, denom)) / 0.98;
+      v = Math.sqrt(vl * vl + 2 * G * H * 0.95);
     } else {
       v = (f.speed ?? 32) / 3.6;
-      const a = G / (2 * v * v * Math.cos(aAbs) ** 2);
-      const b = Math.tan(alpha);
+      const vEff = lipV(v);
+      const a = G / (2 * vEff * vEff * Math.cos(aAbs) ** 2);
+      const b = Math.tan(alphaEff);
       const disc = b * b + 4 * a * c;
       const u = (b + Math.sqrt(Math.max(0, disc))) / (2 * a);
       gap = Math.max(f.table ? 1.5 : 1.0, u - sweetFrac * Ll);
     }
     const sK = sLip + gap;
-    const sEnd = sK + Ll + 2;
+    const sEnd = sK + Ll;
     const pit = f.pit ?? 0;
     const k = Math.min(0.9, Hl * 0.45);
-    add(s0, sEnd + 2, (s) => {
+    add(s0, sEnd + 3, (s) => {
       if (s < s0) return 0;
       if (s <= sLip) {
         const t = (s - s0) / Lt;
         return H * Math.pow(t, p);
       }
-      const land = smin(Hl, smax(pit, Hl - Math.tan(beta) * (s - sK), Math.max(0.3, k)), k);
+      const land = smin(Hl + 0.02, landAt(s - sK), k * 0.6);
       if (f.table) {
         const deck = Math.min(H, Hl) - Math.min(0.55, 0.28 * Math.min(H, Hl));
         // deck edge rounding at the lip
         const lipRound = H - (s - sLip) * 0.9;
-        return s < sK ? Math.max(deck, Math.min(H, lipRound)) : land;
+        return s < sK ? Math.max(deck, Math.min(H, lipRound), s > sK - 1.2 ? land : 0) : land;
       }
       // gap: back of takeoff drops steeply, landing face rises steeply
       const back = H - (s - sLip) * 1.6;
       const front = Hl - (sK - s) * 1.4;
-      return Math.max(back, s < sK ? Math.max(front, pit) : land, pit);
+      return Math.max(back, s < sK ? smin(Math.max(front, pit), Hl, k) : land, pit);
     });
-    this.jumps.push({ name: f.name, sStart: s0, sLip, sKnuckle: sK, sEnd: sK + Ll, sweetFrom: sK + 0.12 * Ll, sweetTo: sK + 0.62 * Ll, speed: v, height: H });
+    this.jumps.push({ name: f.name, sStart: s0, sLip, sKnuckle: sK, sEnd, sweetFrom: sK + 0.15 * Ll, sweetTo: sK + 0.72 * Ll, speed: v, height: H });
   }
 
   private buildBerms() {

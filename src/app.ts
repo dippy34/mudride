@@ -380,7 +380,7 @@ export class App {
     this.updateTouch();
     if (!on) { this.setOverlay(null, null, null); this.input.clearEdges(); return; }
     const def = ride.def;
-    const free = !ride.isRace;
+    const free = !ride.hasFinish;
     const show = () => {
       const { root, first } = pauseScreen({
         title: def.name,

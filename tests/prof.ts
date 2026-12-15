@@ -1,7 +1,7 @@
 import { buildWorld } from '../src/world/world';
 import { COURSES } from '../src/courses';
 (async () => {
-  const id = process.argv[2] ?? 'pinewood';
+  const id = process.argv[3] ?? 'pinewood';
   const def = COURSES.find((c) => c.id === id) ?? COURSES[0];
   const w = await buildWorld(def);
   const t = w.main;

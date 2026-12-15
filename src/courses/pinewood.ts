@@ -12,11 +12,18 @@ const features = layout(pts, [
   { f: 'drop', h: 1.2, name: 'stump-drop' },
   { f: 'jump', h: 1.4, lip: 28, speed: 31, table: true },
   { f: 'rollers', n: 3, h: 0.7 },
-  { f: 'jump', h: 1.8, lip: 31, speed: 35, name: 'big-double' },
+  { f: 'jump', h: 1.7, lip: 30, speed: 32, name: 'big-double' },
   { f: 'jump', h: 1.5, lip: 29, speed: 33, table: true },
   { f: 'drop', h: 1.6, name: 'last-drop' },
-  { f: 'jump', h: 1.6, lip: 30, speed: 34, name: 'finale' },
-], { start: 40, end: 30, kmax: 1 / 38 });
+  { f: 'jump', h: 1.6, lip: 30, speed: 34, name: 'hip-double' },
+  { f: 'rollers', n: 4, h: 0.6 },
+  { f: 'jump', h: 1.3, lip: 27, speed: 30, table: true },
+  { f: 'step', h: -1.2, len: 7 },
+  { f: 'jump', h: 1.7, lip: 30, speed: 35, name: 'pine-gap' },
+  { f: 'jump', h: 1.4, lip: 28, speed: 32, table: true },
+  { f: 'rollers', n: 3, h: 0.55 },
+  { f: 'jump', h: 1.9, lip: 31, speed: 36, name: 'finale' },
+], { start: 40, end: 40, kmax: 1 / 38, spacing: 12 });
 let field: PathField | null = null;
 
 export const pinewood: CourseDef = {
@@ -49,7 +56,7 @@ export const pinewood: CourseDef = {
   spawn: { trail: 'main', s: 3 },
   finish: { trail: 'main', s: -12 },
   checkpoints: [],
-  medals: { gold: 100, silver: 118, bronze: 140 },
+  medals: { gold: 115, silver: 130, bronze: 155 },
   tasks: [
     { id: 'finish', label: 'Reach the finish', kind: 'time', value: 999 },
     { id: 'pp', label: 'Perfect pop off a lip', kind: 'perfectPop' },

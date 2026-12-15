@@ -5,7 +5,7 @@ import { BikePhysics, SNAP_SIZE, type CrashReason, type LandingInfo } from '../b
 import type { BikeSpec } from '../bike/specs';
 import { Emitter } from '../core/events';
 import type { Input, RideInput } from '../core/input';
-import { clamp, lerp, smoothstep } from '../core/math';
+import { clamp, lerp, smoothstep, wrapAngle } from '../core/math';
 import { settings, type Assist } from '../core/settings';
 import type { CourseDef, TaskDef, WeatherId } from '../world/course';
 import { makeSurface, SURFACES, type SurfaceMat } from '../world/types';
@@ -296,6 +296,8 @@ export class Ride {
 
   get raceTime() { return this.time + this.penalty; }
   get isRace() { return this.def.kind === 'race' && !!this.world.finish; }
+  /** Races and skills courses end at a finish line; free-ride sessions are ended from the pause menu. */
+  get hasFinish() { return this.def.kind !== 'freeride' && !!this.world.finish; }
 
   start() {
     if (this.isRace) { this.state = 'countdown'; this.countT = 0; this.lastCount = 4; }
@@ -415,13 +417,13 @@ export class Ride {
         else if (v > target + 1.2 && out.pedal < 0.5) out.brake = Math.max(out.brake, clamp((v - target - 1.2) * 0.4, 0, 0.7));
       }
       // gentle line keeping
-      if (Math.abs(src.steer) < 0.15 && this.hint >= 0) {
+      if (Math.abs(src.steer) < 0.15 && this.hint >= 0 && Math.abs(this.trailD) < 12) {
+        // pure pursuit towards a point further down the trail (steer +1 = right, yaw grows to the left)
         const t = this.world.main;
-        const d = this.trailD;
-        const yawT = Math.atan2(t.dirAt(this.trailS + 4).x, t.dirAt(this.trailS + 4).z);
-        let e = yawT - this.phys.yaw;
-        e = Math.atan2(Math.sin(e), Math.cos(e));
-        out.steer = clamp(-(d * 0.25) - e * 1.4, -0.6, 0.6) * 0.8 + out.steer;
+        const p = t.pointAt(this.trailS + 4 + this.phys.speed * 0.45);
+        const want = Math.atan2(p.x - this.phys.pos.x, p.z - this.phys.pos.z);
+        const e = wrapAngle(want - this.phys.yaw);
+        out.steer = clamp(-e * 2.4, -0.75, 0.75) + out.steer;
       }
     }
   }
@@ -446,6 +448,7 @@ export class Ride {
           break;
         case 'takeoff': {
           this.launchS = this.trailS;
+          this.launchPos.copy(this.phys.pos);
           const st = this.inputSys.state;
           this.mask.nh = st.noHander; this.mask.sm = st.superman; this.mask.lean = Math.abs(st.lean) > 0.2; this.mask.spin = Math.abs(st.spin) > 0.2;
           audio.play('whoosh', clamp(e.speed / 12, 0.3, 1));
@@ -484,7 +487,9 @@ export class Ride {
     const s = SURFACES[this.phys.wheels[1].mat];
     if (s.dust !== 'none') this.burst(this.phys.wheels[1].point, s.dust, 10 + Math.min(20, L.impact * 3));
     // jump bookkeeping
-    const j = this.world.jumps.find((jj) => jj.trail === this.world.main && Math.abs(jj.sLip - this.launchS) < 6);
+    // the jump we launched from, on any line (lip within a few metres of the take-off point)
+    const lp = this.launchPos;
+    const j = this.world.jumps.find((jj) => { const p = jj.trail.pointAt(jj.sLip); return Math.hypot(p.x - lp.x, p.z - lp.z) < 5; });
     if (j?.name) {
       this.clearedJumps.add(j.name);
       if (res.sweet) this.sweetJumps.add(j.name);
@@ -494,6 +499,7 @@ export class Ride {
     this.checkTasks();
   }
   private launchS = -1e9;
+  private launchPos = new Vector3(1e9, 0, 1e9);
 
   private addTricks(tricks: Trick[], air: boolean) {
     const good = tricks.filter((t) => t.points > 0);
@@ -540,9 +546,13 @@ export class Ride {
       const t = this.world.main;
       const hit = t.nearest(sp.x, sp.z, 30);
       if (hit && hit.dist < 6) {
-        const p = this.world.place({ s: hit.s, d: clamp(hit.d, -0.6, 0.6) });
-        const dir = t.dirAt(hit.s);
-        this.phys.reset(p.x, p.y, p.z, Math.atan2(dir.x, dir.z), Math.min(sp.speed, 9));
+        let rs = hit.s, speed = Math.min(sp.speed, 9);
+        // never put the rider down inside a jump (gap, lip or landing): back off to its run-up
+        const j = this.jumpZoneAt(rs);
+        if (j) { rs = Math.max(2, j.sStart - 9); speed = Math.min(Math.max(speed, j.speed * 0.9), j.speed); }
+        const p = this.world.place({ s: rs, d: rs === hit.s ? clamp(hit.d, -0.6, 0.6) : 0 });
+        const dir = t.dirAt(rs);
+        this.phys.reset(p.x, p.y, p.z, Math.atan2(dir.x, dir.z), speed);
       } else this.phys.reset(sp.x, sp.y, sp.z, sp.yaw, Math.min(sp.speed, 6));
     } else this.placeAtStart();
     this.prevPos.copy(this.phys.pos); this.prevQ.copy(this.phys.q);
@@ -553,6 +563,11 @@ export class Ride {
     this.rig.snap(this.camTargetFresh());
     this.hint = -1;
     void manual;
+  }
+
+  private jumpZoneAt(s: number) {
+    for (const j of this.world.jumps) if (j.trail === this.world.main && s > j.sStart - 2 && s < j.sEnd + 1.5) return j;
+    return null;
   }
 
   private camTargetFresh() {
@@ -580,7 +595,7 @@ export class Ride {
       this.crashT += dt;
       if (this.crashT > 2.6 && this.state === 'ride') this.respawn(false);
       if (this.crashT > 2.6 && this.state === 'finished') this.respawn(false);
-    } else if (ph.grounded && ph.both && Math.abs(ph.pitch) < 0.5 && this.state === 'ride') {
+    } else if (ph.grounded && ph.both && Math.abs(ph.pitch) < 0.5 && this.state === 'ride' && (!this.isRace || Math.abs(this.trailD) < 3.5) && !this.jumpZoneAt(this.trailS)) {
       this.safeTimer += dt;
       if (this.safeTimer > 0.25) {
         this.safeTimer = 0;
@@ -604,7 +619,7 @@ export class Ride {
         this.checkpointIdx++;
       }
       const fin = this.world.finish;
-      if (fin && this.isRace && this.trailS >= (fin.s ?? 0) - 0.5 && Math.abs(this.trailD) < 16) this.finish();
+      if (fin && this.hasFinish && this.trailS >= (fin.s ?? 0) - 0.5 && Math.abs(this.trailD) < 16) this.finish();
     }
     // coins
     const cs = this.world.collectibles;
