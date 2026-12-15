@@ -116,7 +116,7 @@ export class UI {
       this.btn('STATS', () => { g.audio.ui('click'); g.setState(STATE.STATS); }),
     );
     this.menuFoot = h('div', { class: 'menu-foot' });
-    wrap.append(h('div', { class: 'kicker' }, 'ORIGINAL PHYSICS RIDER'), logo, tag, acts, this.menuFoot);
+    wrap.append(h('div', { class: 'kicker' }, 'DOWNHILL \u00b7 MUD \u00b7 PHYSICS'), logo, tag, acts, this.menuFoot);
     this.menuBars = h('div', { class: 'menu-stats' });
     wrap.appendChild(this.menuBars);
     return wrap;
@@ -412,9 +412,17 @@ export class UI {
       h('div', { class: 'pfoot' },
         this.btn('BACK', () => { g.audio.ui('back'); g.setState(g.prevState === STATE.PAUSE ? STATE.PAUSE : STATE.MENU); }, 'ghost', 'ESC'),
         h('div', { class: 'spacer' }),
-        this.btn('RESET PROGRESS', () => {
-          if (confirm('Erase all progress, coins and times?')) { g.save.reset(); location.reload(); }
-        }, 'ghost')),
+        this.btn('RESET PROGRESS', () => this.confirm(
+          'Erase everything?',
+          'All progress, times, medals, coins and unlocked bikes go. This cannot be undone.',
+          'ERASE', () => {
+            g.save.reset();
+            g.input.binds = structuredClone(DEFAULT_BINDS);
+            g.bike.setSpec(g.save.data.bike, g.save.bikeState(g.save.data.bike).upgrades);
+            g.applySettings();
+            g.toast('PROGRESS ERASED', 'Back to the start', '#ff7a1a');
+            g.setState(STATE.MENU);
+          }), 'ghost')),
     );
     return wrap;
   }
@@ -499,6 +507,24 @@ export class UI {
     el.textContent = keyName(code);
     this.listening = null;
     return true;
+  }
+
+  // The viewer frame refuses window.confirm, and a browser dialog would look
+  // wrong here anyway, so destructive actions get their own panel.
+  confirm(title, body, okLabel, onOk) {
+    const g = this.g;
+    if (this.modal) this.modal.remove();
+    const close = () => { this.modal.remove(); this.modal = null; };
+    const card = h('div', { class: 'confirmcard card' },
+      h('div', { class: 'kicker', style: 'color:#ff5a3c' }, 'ARE YOU SURE'),
+      h('h2', {}, title),
+      h('p', { class: 'sub' }, body),
+      h('div', { class: 'pausebtns' },
+        this.btn(okLabel, () => { close(); onOk(); }, 'danger'),
+        this.btn('CANCEL', () => { g.audio.ui('back'); close(); }, 'ghost')));
+    this.modal = h('div', { class: 'modal', onclick: (e) => { if (e.target === this.modal) close(); } }, card);
+    this.root.appendChild(this.modal);
+    g.audio.ui('deny');
   }
 
   // ======================================================================

@@ -13,7 +13,7 @@ export const MATL = {
   FLAT: 0, PAINT: 1, METAL: 2, RUBBER: 3, PLASTIC: 4, GLASS: 5, EMISSIVE: 6, CLOTH: 7, CHROME: 8, MUD: 9,
 };
 
-const VS = /* glsl */`#version 300 es
+const MESH_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aCol;
@@ -30,7 +30,7 @@ void main(){
   gl_Position = vec4(p.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const MESH_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec4 vCol;
@@ -131,7 +131,7 @@ export class ShapeBatch {
   constructor(glc, maxVerts = 262144) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'shapes');
+    this.prog = glc.program(MESH_VS, MESH_FS, 'shapes');
     this.max = maxVerts;
     this.pos = new Float32Array(maxVerts * 2);
     this.col = new Float32Array(maxVerts * 4);

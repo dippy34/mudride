@@ -18,29 +18,32 @@ const SUN_RAMP = [
   [1.00, [0.05, 0.07, 0.14]],
 ];
 
+// These feed a filmic tonemap, which pulls everything toward mid grey. Values
+// authored at "about right on screen" came out of it as a flat wash, so the
+// ramps below are deliberately over-saturated at the source.
 const ZEN_RAMP = [
-  [0.00, [0.012, 0.018, 0.048]],
-  [0.20, [0.02, 0.03, 0.07]],
-  [0.27, [0.15, 0.22, 0.42]],
-  [0.38, [0.18, 0.38, 0.72]],
-  [0.50, [0.16, 0.38, 0.80]],
-  [0.65, [0.18, 0.36, 0.70]],
-  [0.76, [0.22, 0.24, 0.52]],
-  [0.84, [0.05, 0.07, 0.18]],
-  [1.00, [0.012, 0.018, 0.048]],
+  [0.00, [0.010, 0.016, 0.055]],
+  [0.20, [0.015, 0.028, 0.090]],
+  [0.27, [0.055, 0.130, 0.430]],
+  [0.38, [0.070, 0.255, 0.720]],
+  [0.50, [0.060, 0.270, 0.840]],
+  [0.65, [0.075, 0.250, 0.720]],
+  [0.76, [0.135, 0.170, 0.530]],
+  [0.84, [0.040, 0.055, 0.195]],
+  [1.00, [0.010, 0.016, 0.055]],
 ];
 
 const HOR_RAMP = [
-  [0.00, [0.03, 0.04, 0.08]],
-  [0.20, [0.06, 0.06, 0.12]],
-  [0.26, [0.72, 0.38, 0.30]],
-  [0.33, [0.92, 0.66, 0.48]],
-  [0.45, [0.68, 0.78, 0.90]],
-  [0.55, [0.70, 0.80, 0.92]],
-  [0.70, [0.90, 0.68, 0.48]],
-  [0.78, [0.86, 0.40, 0.26]],
-  [0.86, [0.16, 0.12, 0.20]],
-  [1.00, [0.03, 0.04, 0.08]],
+  [0.00, [0.028, 0.038, 0.090]],
+  [0.20, [0.070, 0.058, 0.125]],
+  [0.26, [0.900, 0.270, 0.140]],
+  [0.33, [1.020, 0.600, 0.300]],
+  [0.45, [0.560, 0.780, 1.000]],
+  [0.55, [0.580, 0.800, 1.020]],
+  [0.70, [1.020, 0.620, 0.300]],
+  [0.78, [1.000, 0.280, 0.130]],
+  [0.86, [0.165, 0.095, 0.205]],
+  [1.00, [0.028, 0.038, 0.090]],
 ];
 
 function ramp(r, t) {
@@ -89,6 +92,20 @@ export class Env {
     this.aurora = b.aurora ?? 0;
     this.wind = b.wind ?? 1;
     this.layers = (b.layers || DEFAULT_LAYERS).map((l) => ({ ...l, col: Array.isArray(l.col) ? l.col.slice() : hex2rgb(l.col) }));
+    // Four bands leave a dead strip of flat haze between the lowest ridge and
+    // the trail — a tan slab straight across the middle of the screen. Derive
+    // a fifth, nearer and darker, from the biome's own last band so every
+    // palette gets one without hand-authoring ten more entries.
+    if (this.layers.length < 5) {
+      const L = this.layers[this.layers.length - 1];
+      this.layers.push({
+        parallax: Math.min(0.92, L.parallax * 1.65),
+        base: L.base - 0.17,
+        amp: L.amp * 0.82,
+        detail: L.detail * 1.4,
+        col: L.col.map((c) => c * 0.58),
+      });
+    }
     this.snowCol = b.snowCol ? (Array.isArray(b.snowCol) ? b.snowCol : hex2rgb(b.snowCol)) : [0.92, 0.95, 1.0];
     this.snowLine = b.snowLine ?? 0.35;
     this.hazePow = b.hazePow ?? 1.1;
@@ -117,15 +134,25 @@ export class Env {
     const cloudDim = 1 - this.cloud * 0.55;
     const rainDim = 1 - this.rain * 0.3;
     this.sunCol = ramp(SUN_RAMP, t).map((c) => c * cloudDim * rainDim * 1.25);
-    this.zenith = ramp(ZEN_RAMP, t).map((c) => lerp(c, 0.10 * (1 - this.night * 0.8), this.cloud * 0.55));
-    this.horizon = ramp(HOR_RAMP, t).map((c) => lerp(c, 0.22 * (1 - this.night * 0.7), this.cloud * 0.45));
+    // Overcast drains chroma and flattens toward the colour's own brightness.
+    // Pulling toward a fixed grey instead turned every cloudy biome to cement.
+    const overcast = (c3, k, floor) => {
+      const l = 0.2126 * c3[0] + 0.7152 * c3[1] + 0.0722 * c3[2];
+      const g = lerp(l, floor * (1 - this.night * 0.75), 0.45);
+      return c3.map((c) => lerp(c, lerp(c, g, 0.70), k));
+    };
+    this.zenith = overcast(ramp(ZEN_RAMP, t), this.cloud * 0.50, 0.11);
+    this.horizon = overcast(ramp(HOR_RAMP, t), this.cloud * 0.42, 0.24);
     if (this.biome && this.biome.tint) {
       const tint = Array.isArray(this.biome.tint) ? this.biome.tint : hex2rgb(this.biome.tint);
       const k = this.biome.tintAmount ?? 0.25;
-      this.zenith = mixc(this.zenith, tint, k);
-      this.horizon = mixc(this.horizon, tint, k * 0.7);
+      // the tint belongs to the air near the ground, not to the top of the sky
+      this.zenith = mixc(this.zenith, tint, k * 0.40);
+      this.horizon = mixc(this.horizon, tint, k * 0.75);
     }
-    this.groundHaze = mixc(this.horizon, [0.5, 0.5, 0.52], 0.25).map((c) => c * (1 - this.night * 0.6));
+    // Keep the horizon's own colour here. Mixing a quarter of neutral grey in
+    // was what drained every distant ridge to cream.
+    this.groundHaze = mixc(this.horizon, [0.5, 0.5, 0.52], 0.09).map((c) => c * (1 - this.night * 0.6));
     this.skyCol = mixc(this.zenith, this.horizon, 0.45).map((c) => c * 0.82);
     this.groundCol = mixc(this.groundHaze, [0.14, 0.11, 0.08], 0.68);
     this.skyExposure = this.biome?.skyExposure ?? 1;
@@ -151,7 +178,12 @@ export class Env {
     // ambient/sun strength used by the mesh shaders
     const day = 1 - this.night;
     this.sunStrength = (0.25 + day * 0.95) * cloudDim;
-    this.ambient = mixc(this.skyCol, this.groundCol, 0.35).map((c) => c * (0.42 + this.cloud * 0.30));
+    // A floor under the night ambient. Without it the ground below the trail is
+    // pure black on the night biomes and the player cannot read the shape of
+    // what they are about to land on.
+    const moonFloor = this.night * 0.030;
+    this.ambient = mixc(this.skyCol, this.groundCol, 0.35)
+      .map((c, i) => c * (0.42 + this.cloud * 0.30) + moonFloor * [0.82, 0.90, 1.0][i]);
   }
 }
 

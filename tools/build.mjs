@@ -22,6 +22,7 @@ const IMPORT_RE = /^\s*import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]\s*;?\s*$/g
 const BAD_RE = /^\s*(import\s+(?!\{)|export\s+(default|\*|\{))/m;
 
 const seen = new Map();
+const exported_names = new Set();
 const order = [];
 const owners = new Map();   // exported name -> module that defines it
 
@@ -43,13 +44,20 @@ function load(file) {
     rec.deps.push(dep);
     load(dep);
   }
-  // record what it exports so we can catch collisions
-  for (const m of src.matchAll(/^export\s+(?:async\s+)?(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/gm)) {
-    const name = m[1];
+  // Record every top-level declaration, not just the exported ones. Modules
+  // keep their private names to themselves; a flat concatenation does not, so
+  // two files both declaring `const VS` shipped a bundle that threw on load
+  // while the dev build was fine. Catch it here instead.
+  for (const m of src.matchAll(/^(export\s+)?(?:async\s+)?(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/gm)) {
+    const name = m[2];
+    const exported = Boolean(m[1]);
     if (owners.has(name) && owners.get(name) !== file) {
-      throw new Error(`name collision: "${name}" is exported by both ${relative(ROOT, owners.get(name))} and ${relative(ROOT, file)}`);
+      throw new Error(`name collision: "${name}" is declared at the top level of both `
+        + `${relative(ROOT, owners.get(name))} and ${relative(ROOT, file)} — `
+        + `rename one; the bundle concatenates modules into one scope`);
     }
     owners.set(name, file);
+    if (exported) exported_names.add(name);
   }
   return rec;
 }
@@ -88,7 +96,7 @@ writeFileSync(OUT, page);
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KB';
 console.log(`modules : ${order.length}`);
-console.log(`exports : ${owners.size}`);
+console.log(`exports : ${exported_names.size}`);
 console.log(`js      : ${kb(chunks.join('').length)}`);
 console.log(`css     : ${kb(css.length)}`);
 console.log(`bundle  : ${kb(page.length)}  ->  ${relative(ROOT, OUT)}`);

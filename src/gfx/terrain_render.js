@@ -10,7 +10,7 @@
 import { GLSL_COMMON } from './gl.js';
 import { clamp, clamp01 } from '../core/math.js';
 
-const VS = /* glsl */`#version 300 es
+const TERRAIN_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aSurf;   // x: surfaceY, y: normalX, z: normalY, w: fringe height
@@ -25,7 +25,7 @@ void main(){
   gl_Position = vec4(p.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const TERRAIN_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec2 vPos;
@@ -281,7 +281,11 @@ void main(){
   // Depth AO. A cut bank more than a metre or two below the trail is in deep
   // shadow; letting it stay a readable brown turned the bottom half of the
   // screen into a flat slab, so it falls away hard and the trail line reads.
-  col *= mix(1.0, 0.045, sat((depth - 0.35) / 2.8));
+  float deep = sat((depth - 0.35) / 2.8);
+  col *= mix(1.0, 0.085, deep);
+  // a little light bounces back off the far wall of the cut, so the bank keeps
+  // some grain instead of reading as one dead black slab
+  col += uHaze * deep * 0.045 * (0.55 + 0.45 * sin(vPos.x * 0.9 + vPos.y * 1.7));
 
   // ---- a whisper of aerial perspective -------------------------------------
   col = mix(col, uHaze, uFog * 0.035);
@@ -293,7 +297,7 @@ export class TerrainRenderer {
   constructor(glc, maxSamples = 2600) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'terrain');
+    this.prog = glc.program(TERRAIN_VS, TERRAIN_FS, 'terrain');
     this.max = maxSamples * 2;
     this.pos = new Float32Array(this.max * 2);
     this.surf = new Float32Array(this.max * 4);

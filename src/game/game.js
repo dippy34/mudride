@@ -349,8 +349,9 @@ export class Game {
     // Not a crash — the rider is upright at the bottom of a hole with no way
     // out — but the run is over all the same, so put them back on the trail.
     if (live) {
-      const v = t.voids.find((z) => b.x >= z.x0 && b.x <= z.x1);
-      const sunk = (v && b.y < (v.rim ?? 0) - 1.6) || b.y < t.minY - 10;
+      const bb = bike.body;
+      const v = t.voids.find((z) => bb.x >= z.x0 && bb.x <= z.x1);
+      const sunk = (v && bb.y < (v.rim ?? 0) - 1.6) || bb.y < t.minY - 10;
       this.bailTimer = sunk ? this.bailTimer + dt : 0;
       if (this.bailTimer > 1.1) {
         this.bailTimer = 0;
@@ -438,13 +439,16 @@ export class Game {
     // payout
     const base = trail.reward;
     const medalMul = medal === 'gold' ? 2.0 : medal === 'silver' ? 1.5 : medal === 'bronze' ? 1.2 : 1.0;
-    const styleCoins = Math.floor(score / 90);
+    // Style pays on a curve. A long clean run can bank a six-figure score once
+    // the combo multiplier gets going, and a linear rate would make the trail
+    // rewards and the medals irrelevant next to it.
+    const styleCoins = Math.floor(Math.sqrt(Math.max(0, score)) * 1.1);
     const cleanBonus = this.crashes === 0 ? Math.floor(base * 0.35) : 0;
     const firstClear = rec.cleared ? 0 : Math.floor(base * 0.8);
     rec.cleared = true;
     const coins = Math.floor(base * medalMul) + styleCoins + cleanBonus + firstClear;
     this.save.data.coins += coins;
-    this.save.data.xp += Math.floor(base / 10 + score / 400);
+    this.save.data.xp += Math.floor(base / 10 + Math.sqrt(Math.max(0, score)) * 0.25);
     this.sessionCoins = coins;
     this.save.mark();
     this.save.flush();
@@ -535,7 +539,7 @@ export class Game {
       cam.follow(this.bike, t, dt, {
         fov: 1,
         shake: menu ? 0.35 : this.save.s.shake,
-        bias: menu ? -0.26 : 0,
+        bias: menu ? -0.46 : 0,
         zoom: menu ? 0.78 : 1,
       });
     }
@@ -584,7 +588,7 @@ export class Game {
     // post
     const b = this.bike.body;
     const spd = Math.hypot(b.vx, b.vy);
-    const blurAmt = this.save.s.motionBlur * clamp01((spd - 9) / 30) * 0.030;
+    const blurAmt = this.save.s.motionBlur * clamp01((spd - 12) / 32) * 0.019;
     const sdir = spd > 0.1 ? [b.vx / spd, -b.vy / spd] : [0, 0];
     r.finish(env, cam, {
       bloom: 0.34 * this.save.s.bloom + (env.night > 0.4 ? 0.14 : 0),
@@ -636,9 +640,9 @@ export class Game {
       batch.setTransform(cp.x, y, 0, 1);
       batch.capsule(0, 0, 0, 3.4, 0.055, [0.14, 0.14, 0.16], { mat: 2 });
       for (let i = 0; i < 5; i++) {
-        batch.capsule(0.06, 0.6 + i * 0.6, 0.06, 1.0 + i * 0.6, 0.045, col, { mat: 6, aux: pulse * 0.7, caps: false });
+        batch.capsule(0.06, 0.6 + i * 0.6, 0.06, 1.0 + i * 0.6, 0.045, col, { mat: 6, aux: pulse * 0.42, caps: false });
       }
-      batch.poly([[0.1, 2.6], [1.5, 3.0], [0.1, 3.4]], col, { mat: 6, aux: pulse * 0.5 });
+      batch.poly([[0.1, 2.6], [1.5, 3.0], [0.1, 3.4]], col, { mat: 6, aux: pulse * 0.30 });
       batch.pop();
     }
     // finish gate

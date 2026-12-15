@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 import { Game, STATE } from './game/game.js';
 import { UI } from './game/ui.js';
+import { AutoRider } from './game/autorider.js';
 
 const canvas = document.getElementById('gl');
 const uiRoot = document.getElementById('ui');
@@ -60,6 +61,24 @@ const frameLimit = parseInt(qs.get('frames') || '0', 10);
 if (qs.get('quality')) { game.save.s.quality = qs.get('quality'); game.applySettings(); }
 let frames = 0;
 
+// ?auto=1 hands the controls to the same rider that runs behind the menus, so
+// a headless browser can play the real game — physics, HUD, crashes, respawns
+// and all — and surface anything that throws.
+let auto = null;
+if (qs.get('auto')) {
+  auto = new AutoRider(0);
+  game.input.touch.active = true;
+}
+function driveAuto(dt) {
+  if (!auto || !game.terrain) return;
+  if (game.state !== STATE.PLAY) { Object.assign(game.input.touch, { throttle: 0, brake: 0, lean: 0, pump: 0 }); return; }
+  const a = auto.step(dt, game.bike, game.terrain);
+  game.input.touch.throttle = a.throttle;
+  game.input.touch.brake = a.brake;
+  game.input.touch.lean = a.lean;
+  game.input.touch.pump = a.pump;
+}
+
 // ---------------------------------------------------------------------------
 // the loop
 let last = performance.now();
@@ -69,6 +88,7 @@ function frame(now) {
   last = now;
   acc += dt;
 
+  driveAuto(dt);
   game.update(dt);
   game.render(dt);
   ui.updateHUD(dt);
@@ -85,6 +105,11 @@ function frame(now) {
 game.loadShowcase(qs.get('trail') || null);
 if (qs.get('go')) game.loadTrail(qs.get('go'));
 game.setState(qs.get('go') ? game.state : STATE.MENU);
+// ?warm=N advances the simulation N steps without drawing, so a capture or a
+// headless test can start from somewhere down the trail instead of paying to
+// render every frame of the way there.
+const warm = Math.min(4000, parseInt(qs.get('warm') || '0', 10));
+for (let i = 0; i < warm; i++) { driveAuto(1 / 60); game.update(1 / 60); }
 document.body.classList.add('ready');
 requestAnimationFrame(frame);
 

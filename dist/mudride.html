@@ -7,6 +7,7 @@
 <meta name="description" content="MUDRIDE — a downhill physics rider. Deformable mud, real suspension, ten hand-built trails.">
 <meta name="color-scheme" content="dark">
 <title>MUDRIDE — Downhill Physics Rider</title>
+<meta name="claude:search" content="MUDRIDE is a 2D downhill motorbike physics game you play in the browser with the keyboard, a gamepad or on-screen touch controls. You ride a dirt bike down ten procedurally drawn trails through forest, bog, alpine, canyon, harbour, volcano, tundra, jungle, dune and neon-lit settings, carving ruts in deformable mud, clearing gaps, pulling backflips and whips for combo points, and chasing gold medal times. It has a garage with six bikes, upgrades, paint schemes and rider kits. Similar in spirit to side-scrolling trials and motocross games like Trials, Hill Climb Racing or Bike Race.">
 <style>
 /* ------------------------------------------------------------------ *
    MUDRIDE — interface
@@ -366,6 +367,15 @@ body.ready #boot{opacity:0;visibility:hidden;pointer-events:none}
 #boot .bfail p{letter-spacing:.1em}
 .nojs{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
   background:var(--bg);color:#fff;font:600 14px var(--sans);z-index:1000}
+
+/* ---- confirmation modal --------------------------------------------- */
+.modal{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,7,9,.72);backdrop-filter:blur(6px);animation:fade .18s ease both;pointer-events:auto}
+.confirmcard{width:min(420px,88vw);padding:26px 26px 22px;text-align:center}
+.confirmcard h2{font:800 22px/1.15 var(--sans);letter-spacing:-.01em;margin:8px 0 8px}
+.confirmcard .sub{margin-bottom:20px}
+.btn-main.danger{background:linear-gradient(180deg,#ff5a3c,#d9341c);border-color:#ff7a5c;color:#fff}
+.btn-main.danger:hover{filter:brightness(1.1)}
 
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b0f12'/><circle cx='9' cy='21' r='5.2' fill='none' stroke='%23ff7a1a' stroke-width='2.4'/><circle cx='23' cy='21' r='5.2' fill='none' stroke='%23ff7a1a' stroke-width='2.4'/><path d='M9 21 L15 12 L23 21' fill='none' stroke='%23ffb347' stroke-width='2.2' stroke-linejoin='round'/></svg>">
@@ -785,16 +795,25 @@ uniform float uWind;
 // ---- atmosphere -----------------------------------------------------------
 vec3 atmosphere(vec3 rd, vec3 sd){
   float h = sat(rd.y * 0.5 + 0.5);
-  float horizon = pow(1.0 - sat(rd.y), 3.2);
-  vec3 col = mix(uHorizon, uZenith, pow(sat(rd.y), 0.55));
+  // The camera only sees a narrow band of sky, so rd.y never gets far above
+  // zero. Scaling it before the gradient and tightening the horizon term is
+  // what stops the whole sky reading as one flat wash of haze.
+  float up = sat(rd.y * 1.75);
+  float horizon = pow(1.0 - sat(rd.y * 2.7), 4.0);
+  vec3 col = mix(uHorizon, uZenith, pow(up, 0.52));
   // forward Mie scattering around the sun
   float mu = dot(rd, sd);
   float mie = pow(sat(mu * 0.5 + 0.5), 10.0);
   float glow = pow(sat(mu), 8.0);
   col += uSunCol * (mie * 0.42 + glow * 0.9) * (1.0 - uNight * 0.75);
-  // warm band right at the horizon, stronger at low sun
+  // Warm band at the horizon. This used to be a uniform wash across the whole
+  // sky, which is what flattened every scene to grey cream. A real low sun
+  // lights the horizon it is standing on and leaves the opposite side blue,
+  // so the band is weighted by how close the ray is to the sun's azimuth.
   float lowSun = sat(1.0 - sd.y * 2.2);
-  col += uGroundHaze * horizon * (0.55 + lowSun * 0.9);
+  float azim = sat(dot(normalize(vec3(rd.x, 0.0, rd.z)), normalize(vec3(sd.x, 0.0, sd.z))) * 0.5 + 0.5);
+  float side = 0.22 + 0.78 * pow(azim, 1.6);
+  col += uGroundHaze * horizon * (0.16 + lowSun * 0.62) * side;
   return col;
 }
 
@@ -802,7 +821,7 @@ vec3 atmosphere(vec3 rd, vec3 sd){
 float cloudShape(vec2 p, float cov, float detail){
   float f = fbm(p, 5);
   f += 0.26 * fbm(p * 4.3 + vec2(uTime * 0.02, 0.0), 3) * detail;
-  float c = sat((f - (1.0 - cov) * 0.95) / max(0.08, cov * 0.75));
+  float c = sat((f - (1.0 - cov) * 0.97) / max(0.06, cov * 0.72));
   return c * c * (3.0 - 2.0 * c);
 }
 
@@ -810,7 +829,14 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   if (rd.y <= 0.012) return vec4(0.0);
   float t = alt / rd.y;
   if (t > 900.0) return vec4(0.0);
-  vec2 p = (rd.xz / max(rd.y, 0.012)) * alt * scale;
+  // Dome mapping, not a ground plane. Over a field of view this narrow any
+  // depth term in the horizontal coordinate turns lines of constant u into
+  // rays through the vanishing point, and the deck comes out as a radial fan
+  // of streaks. Azimuth across, elevation down, and the clouds stay clouds.
+  float py = max(rd.y, 0.05);
+  float ang = atan(rd.x, max(rd.z, 0.05));
+  float el = pow(1.0 - sat(py * 2.0), 1.6);
+  vec2 p = vec2(ang * 2.2, el * 3.4) * alt * scale * 6.0;
   p += vec2(uTime * speed * uWind, uTime * speed * 0.21) + uSeed * 31.0;
   float d = cloudShape(p, cov, detail);
   if (d < 0.004) return vec4(0.0);
@@ -920,12 +946,17 @@ void main(){
   col += uSunCol * exp(-sunD * 9.0) * 0.5 * (1.0 - uNight);
 
   // cloud decks (high cirrus + main deck)
-  vec4 hi = cloudLayer(rd, sd, 1.0, sat(uCloud * 0.75 + 0.16), 0.055, 0.010, 0.5);
-  col = mix(col, hi.rgb, hi.a * 0.55);
+  vec4 hi = cloudLayer(rd, sd, 1.0, sat(uCloud * 0.62 + 0.05), 0.055, 0.010, 0.5);
+  col = mix(col, hi.rgb, hi.a * 0.38);
   vec4 lo = cloudLayer(rd, sd, uCloudAlt, uCloud, 0.028, 0.022, 1.0);
   col = mix(col, lo.rgb, lo.a);
 
   // ---- parallax terrain bands ---------------------------------------------
+  // Whatever the sky ended up being — gradient, clouds, sun glow — is what the
+  // far ranges have to sit against. Anchoring them to it keeps the depth order
+  // right in every biome, instead of trusting a hand-picked pale grey that can
+  // come out brighter than the sky behind it.
+  vec3 skyBehind = col;
   int count = int(uLayerCount);
   for (int i = 0; i < 5; i++){
     if (i >= count) break;
@@ -941,27 +972,32 @@ void main(){
       // shade: lit on the sun-facing slope
       float slope = (ridgeLine(sx + 0.02, pr.z, pr.w, float(i) * 11.0 + uSeed * 3.0) - h) / 0.02;
       float lit = sat(0.5 + slope * sign(sd.x) * 0.55);
-      lc *= 0.72 + lit * 0.55;
-      lc += uSunCol * pow(lit, 3.0) * 0.22 * (1.0 - uNight);
+      lc *= 0.66 + lit * 0.46;
+      lc += uSunCol * pow(lit, 3.0) * 0.15 * (1.0 - uNight);
       // snow caps on the upper slopes of far ranges
       float snowT = sat((ndc.y - uSnowLine) * 9.0);
       float snowN = sat(fbm(vec2(sx * 5.0, ndc.y * 14.0), 3) * 1.5 - 0.25);
       float snowBand = sat(1.0 - pr.x * 3.0);   // only the far ranges
       lc = mix(lc, uSnowCol * (0.82 + lit * 0.55), sat(snowT * snowN) * snowBand * uSnowAmt);
-      // aerial perspective: distant bands wash toward the horizon colour
+      // aerial perspective: distant bands converge on the sky behind them,
+      // staying a touch darker so the ridge line still reads
       float depth = 1.0 - pr.x;
-      vec3 haze = mix(uHorizon, uGroundHaze, 0.30) * (0.88 + uFog * 0.3);
-      lc = mix(lc, haze, pow(depth, uHazePow) * (0.30 + uFog * 0.40));
+      vec3 haze = mix(skyBehind * 0.80, uGroundHaze, 0.18) * (0.92 + uFog * 0.14);
+      lc = mix(lc, haze, pow(depth, uHazePow) * (0.50 + uFog * 0.34));
       // a thin fog shelf hugging the base of each band
       float band = sat((h - ndc.y) * 3.4);
-      lc = mix(lc, haze, sat(0.30 - band * 0.9) * (0.25 + uFog * 0.7));
+      lc = mix(lc, haze, sat(0.26 - band * 0.95) * (0.12 + uFog * 0.48));
       col = mix(col, lc, cover);
     }
   }
 
-  // ground-level haze lifting from the valley floor
+  // ground-level haze lifting from the valley floor, broken up so the strip
+  // below the last ridge is not one flat wash of colour
   float lowFog = sat((-ndc.y - 0.18) * 1.3) * uFog;
-  col = mix(col, mix(uGroundHaze, uHorizon, 0.4), lowFog * 0.28);
+  vec3 valley = mix(uGroundHaze, uHorizon, 0.4);
+  float vn = fbm(vec2(ndc.x * uAspect * 2.6 + uCam.x * 0.012 + uSeed, ndc.y * 5.0), 4);
+  valley *= 0.80 + vn * 0.40;
+  col = mix(col, valley, lowFog * 0.28);
 
   oCol = vec4(col * uExposure, 1.0);
 }
@@ -1157,7 +1193,7 @@ function fmtNum(n) {
 // ---------------------------------------------------------------------------
 
 
-const VS = /* glsl */`#version 300 es
+const TERRAIN_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aSurf;   // x: surfaceY, y: normalX, z: normalY, w: fringe height
@@ -1172,7 +1208,7 @@ void main(){
   gl_Position = vec4(p.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const TERRAIN_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec2 vPos;
@@ -1381,7 +1417,7 @@ void main(){
     float roots = sat(fbm(vPos * vec2(5.0, 9.0) + 71.0, 3) * 1.8 - 0.9) * (1.0 - t);
     sub = mix(sub, uSoilTint * 0.3, roots * 0.6);
     albedo = mix(albedo, sub, t * 0.95);
-    ao *= mix(1.0, 0.42, t);
+    ao *= mix(1.0, 0.30, t);
     rough = mix(rough, 0.9, t);
   }
   // snow dusting from the biome, on upward faces
@@ -1425,8 +1461,14 @@ void main(){
   // contact shadow right under the lip of vegetation
   col *= 1.0 - sat(0.16 - depth) * 1.6 * step(0.0, depth) * sat(0.3 + vSurf.w * 3.0);
 
-  // depth AO: the cut face falls away into shadow
-  col *= mix(1.0, 0.34, sat((depth - 0.5) / 7.0));
+  // Depth AO. A cut bank more than a metre or two below the trail is in deep
+  // shadow; letting it stay a readable brown turned the bottom half of the
+  // screen into a flat slab, so it falls away hard and the trail line reads.
+  float deep = sat((depth - 0.35) / 2.8);
+  col *= mix(1.0, 0.085, deep);
+  // a little light bounces back off the far wall of the cut, so the bank keeps
+  // some grain instead of reading as one dead black slab
+  col += uHaze * deep * 0.045 * (0.55 + 0.45 * sin(vPos.x * 0.9 + vPos.y * 1.7));
 
   // ---- a whisper of aerial perspective -------------------------------------
   col = mix(col, uHaze, uFog * 0.035);
@@ -1438,7 +1480,7 @@ class TerrainRenderer {
   constructor(glc, maxSamples = 2600) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'terrain');
+    this.prog = glc.program(TERRAIN_VS, TERRAIN_FS, 'terrain');
     this.max = maxSamples * 2;
     this.pos = new Float32Array(this.max * 2);
     this.surf = new Float32Array(this.max * 4);
@@ -1542,7 +1584,7 @@ const MATL = {
   FLAT: 0, PAINT: 1, METAL: 2, RUBBER: 3, PLASTIC: 4, GLASS: 5, EMISSIVE: 6, CLOTH: 7, CHROME: 8, MUD: 9,
 };
 
-const VS = /* glsl */`#version 300 es
+const MESH_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aCol;
@@ -1559,7 +1601,7 @@ void main(){
   gl_Position = vec4(p.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const MESH_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec4 vCol;
@@ -1660,7 +1702,7 @@ class ShapeBatch {
   constructor(glc, maxVerts = 262144) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'shapes');
+    this.prog = glc.program(MESH_VS, MESH_FS, 'shapes');
     this.max = maxVerts;
     this.pos = new Float32Array(maxVerts * 2);
     this.col = new Float32Array(maxVerts * 4);
@@ -1778,22 +1820,24 @@ class ShapeBatch {
     const bulge = o.bulge ?? 1;
     const edge = o.edge || col;
     const steps = o.steps || 3;
+    // taper narrows the far end: blades of grass, branches, antennae
+    const r0 = r, r1 = r * (o.taper ?? 1);
     // body as strips across the width for a gradient tube look
     for (let i = 0; i < steps; i++) {
       const t0 = (i / steps) * 2 - 1, t1 = ((i + 1) / steps) * 2 - 1;
       const c0 = o.grad ? lerpCol(col, edge, Math.abs(t0)) : col;
       const c1 = o.grad ? lerpCol(col, edge, Math.abs(t1)) : col;
-      this.vert(x0 + px * r * t0, y0 + py * r * t0, c0, px * t0 * bulge, py * t0 * bulge, mat, aux);
-      this.vert(x1 + px * r * t0, y1 + py * r * t0, c0, px * t0 * bulge, py * t0 * bulge, mat, aux);
-      this.vert(x1 + px * r * t1, y1 + py * r * t1, c1, px * t1 * bulge, py * t1 * bulge, mat, aux);
-      this.vert(x0 + px * r * t0, y0 + py * r * t0, c0, px * t0 * bulge, py * t0 * bulge, mat, aux);
-      this.vert(x1 + px * r * t1, y1 + py * r * t1, c1, px * t1 * bulge, py * t1 * bulge, mat, aux);
-      this.vert(x0 + px * r * t1, y0 + py * r * t1, c1, px * t1 * bulge, py * t1 * bulge, mat, aux);
+      this.vert(x0 + px * r0 * t0, y0 + py * r0 * t0, c0, px * t0 * bulge, py * t0 * bulge, mat, aux);
+      this.vert(x1 + px * r1 * t0, y1 + py * r1 * t0, c0, px * t0 * bulge, py * t0 * bulge, mat, aux);
+      this.vert(x1 + px * r1 * t1, y1 + py * r1 * t1, c1, px * t1 * bulge, py * t1 * bulge, mat, aux);
+      this.vert(x0 + px * r0 * t0, y0 + py * r0 * t0, c0, px * t0 * bulge, py * t0 * bulge, mat, aux);
+      this.vert(x1 + px * r1 * t1, y1 + py * r1 * t1, c1, px * t1 * bulge, py * t1 * bulge, mat, aux);
+      this.vert(x0 + px * r0 * t1, y0 + py * r0 * t1, c1, px * t1 * bulge, py * t1 * bulge, mat, aux);
     }
     if (o.caps !== false) {
       const a = Math.atan2(uy, ux);
       this.circle(x0, y0, r, col, { ...o, a0: a + Math.PI * 0.5, a1: a + Math.PI * 1.5, seg: 8 });
-      this.circle(x1, y1, r, col, { ...o, a0: a - Math.PI * 0.5, a1: a + Math.PI * 0.5, seg: 8 });
+      this.circle(x1, y1, r1, col, { ...o, a0: a - Math.PI * 0.5, a1: a + Math.PI * 0.5, seg: 8 });
     }
   }
 
@@ -2088,8 +2132,11 @@ void main(){
     vec2 d = uv - uSpeedOrigin;
     float ang = atan(d.y, d.x);
     float r = length(d);
-    float lines = sat(vnoise(vec2(ang * 34.0, uTime * 2.0)) * 1.8 - 0.75);
-    col += vec3(1.0) * lines * sat(r * 2.2 - 0.45) * uSpeedLines * 0.5;
+    // 34 cells around the circle made wedges ten degrees wide — a fan of
+    // coloured spokes across the sky rather than streaks past the camera.
+    float lines = sat(vnoise(vec2(ang * 150.0, uTime * 2.0)) * 1.9 - 0.80);
+    float edge = smoothstep(0.26, 0.72, r);
+    col += vec3(1.0) * lines * edge * uSpeedLines * 0.42;
   }
 
   // --- tonemap + grade ----------------------------------------------------
@@ -2278,7 +2325,7 @@ class Post {
 // ---------------------------------------------------------------------------
 
 
-const VS = /* glsl */`#version 300 es
+const WATER_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aInfo;   // x: surfaceY, y: depth01, z: shoreDist, w: flow
@@ -2293,7 +2340,7 @@ void main(){
   gl_Position = vec4(p.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const WATER_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec2 vPos;
@@ -2374,7 +2421,7 @@ class Water {
   constructor(glc, maxVerts = 4096) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'water');
+    this.prog = glc.program(WATER_VS, WATER_FS, 'water');
     this.max = maxVerts;
     this.pos = new Float32Array(maxVerts * 2);
     this.info = new Float32Array(maxVerts * 4);
@@ -2562,10 +2609,10 @@ class Renderer {
       target: null,
       time: env.time,
       exposure: opts.exposure ?? 1.12,
-      bloomThreshold: opts.bloomThreshold ?? 0.95,
-      bloom: (opts.bloom ?? 0.42),
+      bloomThreshold: opts.bloomThreshold ?? 1.08,
+      bloom: (opts.bloom ?? 0.24),
       bloomLevels: this.q.bloomLevels,
-      rays: (opts.rays ?? 0.5) * sunUp * (1 - env.cloud * 0.55),
+      rays: (opts.rays ?? 0.26) * sunUp * (1 - env.cloud * 0.55),
       rayQuality: this.q.rayQuality,
       sunUV,
       chroma: opts.chroma ?? 0.7,
@@ -2574,7 +2621,7 @@ class Renderer {
       dirt: opts.dirt ?? 0.3,
       blurVec: opts.blurVec ?? [0, 0],
       blurAmt: opts.blurAmt ?? 0,
-      saturation: opts.saturation ?? 1.20,
+      saturation: opts.saturation ?? 1.38,
       contrast: opts.contrast ?? 1.10,
       lift: opts.lift ?? [0.006, 0.010, 0.022],
       gain: opts.gain ?? [1.02, 0.995, 0.97],
@@ -2640,21 +2687,26 @@ class Camera {
     const fwd = Math.sign(b.vx) || 1;
 
     // look ahead in the direction of travel, more at speed
-    const lead = clamp(b.vx * 0.42, -7, 12);
+    // Enough to see what is coming without shoving the rider off the left edge
+    // of the screen: at top speed this puts them about a third of the way in.
+    const lead = clamp(b.vx * 0.22, -5, 6);
     const vertLead = clamp(b.vy * 0.16, -4.5, 5);
     const airLift = clamp01(bike.airTime * 1.6) * clamp01(bike.airHeight / 5) * 2.2;
 
     // bias pushes the bike off-centre: used behind the menus so the action sits
     // clear of the text column instead of under it
     const bias = (settings.bias ?? 0) * this.worldWidth * 0.5;
-    this.targetX = b.x + lead + fwd * 1.2 - bias;
-    this.targetY = b.y + 1.0 + vertLead + airLift;
+    this.targetX = b.x + lead + fwd * 0.8 - bias;
+    // Sit the rider high in the frame. The ground below the trail is a shadowed
+    // cut bank with nothing to look at, so the screen is better spent on sky,
+    // ridgelines and whatever is coming next.
+    this.targetY = b.y + 2.9 + vertLead + airLift;
 
     // keep the ground in frame on steep terrain
     const groundAhead = terrain ? terrain.heightAt(b.x + 10) : this.targetY;
     const groundBehind = terrain ? terrain.heightAt(b.x - 8) : this.targetY;
     const groundMid = (groundAhead + groundBehind) * 0.5;
-    this.targetY = lerp(this.targetY, groundMid + 3.2, 0.22);
+    this.targetY = lerp(this.targetY, groundMid + 4.6, 0.26);
 
     const speedZoom = 1 - clamp01(spd / 34) * 0.20;
     const airZoom = 1 - clamp01(bike.airHeight / 14) * 0.18;
@@ -2726,29 +2778,32 @@ const SUN_RAMP = [
   [1.00, [0.05, 0.07, 0.14]],
 ];
 
+// These feed a filmic tonemap, which pulls everything toward mid grey. Values
+// authored at "about right on screen" came out of it as a flat wash, so the
+// ramps below are deliberately over-saturated at the source.
 const ZEN_RAMP = [
-  [0.00, [0.012, 0.018, 0.048]],
-  [0.20, [0.02, 0.03, 0.07]],
-  [0.27, [0.15, 0.22, 0.42]],
-  [0.38, [0.18, 0.38, 0.72]],
-  [0.50, [0.16, 0.38, 0.80]],
-  [0.65, [0.18, 0.36, 0.70]],
-  [0.76, [0.22, 0.24, 0.52]],
-  [0.84, [0.05, 0.07, 0.18]],
-  [1.00, [0.012, 0.018, 0.048]],
+  [0.00, [0.010, 0.016, 0.055]],
+  [0.20, [0.015, 0.028, 0.090]],
+  [0.27, [0.055, 0.130, 0.430]],
+  [0.38, [0.070, 0.255, 0.720]],
+  [0.50, [0.060, 0.270, 0.840]],
+  [0.65, [0.075, 0.250, 0.720]],
+  [0.76, [0.135, 0.170, 0.530]],
+  [0.84, [0.040, 0.055, 0.195]],
+  [1.00, [0.010, 0.016, 0.055]],
 ];
 
 const HOR_RAMP = [
-  [0.00, [0.03, 0.04, 0.08]],
-  [0.20, [0.06, 0.06, 0.12]],
-  [0.26, [0.72, 0.38, 0.30]],
-  [0.33, [0.92, 0.66, 0.48]],
-  [0.45, [0.68, 0.78, 0.90]],
-  [0.55, [0.70, 0.80, 0.92]],
-  [0.70, [0.90, 0.68, 0.48]],
-  [0.78, [0.86, 0.40, 0.26]],
-  [0.86, [0.16, 0.12, 0.20]],
-  [1.00, [0.03, 0.04, 0.08]],
+  [0.00, [0.028, 0.038, 0.090]],
+  [0.20, [0.070, 0.058, 0.125]],
+  [0.26, [0.900, 0.270, 0.140]],
+  [0.33, [1.020, 0.600, 0.300]],
+  [0.45, [0.560, 0.780, 1.000]],
+  [0.55, [0.580, 0.800, 1.020]],
+  [0.70, [1.020, 0.620, 0.300]],
+  [0.78, [1.000, 0.280, 0.130]],
+  [0.86, [0.165, 0.095, 0.205]],
+  [1.00, [0.028, 0.038, 0.090]],
 ];
 
 function ramp(r, t) {
@@ -2797,6 +2852,20 @@ class Env {
     this.aurora = b.aurora ?? 0;
     this.wind = b.wind ?? 1;
     this.layers = (b.layers || DEFAULT_LAYERS).map((l) => ({ ...l, col: Array.isArray(l.col) ? l.col.slice() : hex2rgb(l.col) }));
+    // Four bands leave a dead strip of flat haze between the lowest ridge and
+    // the trail — a tan slab straight across the middle of the screen. Derive
+    // a fifth, nearer and darker, from the biome's own last band so every
+    // palette gets one without hand-authoring ten more entries.
+    if (this.layers.length < 5) {
+      const L = this.layers[this.layers.length - 1];
+      this.layers.push({
+        parallax: Math.min(0.92, L.parallax * 1.65),
+        base: L.base - 0.17,
+        amp: L.amp * 0.82,
+        detail: L.detail * 1.4,
+        col: L.col.map((c) => c * 0.58),
+      });
+    }
     this.snowCol = b.snowCol ? (Array.isArray(b.snowCol) ? b.snowCol : hex2rgb(b.snowCol)) : [0.92, 0.95, 1.0];
     this.snowLine = b.snowLine ?? 0.35;
     this.hazePow = b.hazePow ?? 1.1;
@@ -2825,15 +2894,25 @@ class Env {
     const cloudDim = 1 - this.cloud * 0.55;
     const rainDim = 1 - this.rain * 0.3;
     this.sunCol = ramp(SUN_RAMP, t).map((c) => c * cloudDim * rainDim * 1.25);
-    this.zenith = ramp(ZEN_RAMP, t).map((c) => lerp(c, 0.10 * (1 - this.night * 0.8), this.cloud * 0.55));
-    this.horizon = ramp(HOR_RAMP, t).map((c) => lerp(c, 0.22 * (1 - this.night * 0.7), this.cloud * 0.45));
+    // Overcast drains chroma and flattens toward the colour's own brightness.
+    // Pulling toward a fixed grey instead turned every cloudy biome to cement.
+    const overcast = (c3, k, floor) => {
+      const l = 0.2126 * c3[0] + 0.7152 * c3[1] + 0.0722 * c3[2];
+      const g = lerp(l, floor * (1 - this.night * 0.75), 0.45);
+      return c3.map((c) => lerp(c, lerp(c, g, 0.70), k));
+    };
+    this.zenith = overcast(ramp(ZEN_RAMP, t), this.cloud * 0.50, 0.11);
+    this.horizon = overcast(ramp(HOR_RAMP, t), this.cloud * 0.42, 0.24);
     if (this.biome && this.biome.tint) {
       const tint = Array.isArray(this.biome.tint) ? this.biome.tint : hex2rgb(this.biome.tint);
       const k = this.biome.tintAmount ?? 0.25;
-      this.zenith = mixc(this.zenith, tint, k);
-      this.horizon = mixc(this.horizon, tint, k * 0.7);
+      // the tint belongs to the air near the ground, not to the top of the sky
+      this.zenith = mixc(this.zenith, tint, k * 0.40);
+      this.horizon = mixc(this.horizon, tint, k * 0.75);
     }
-    this.groundHaze = mixc(this.horizon, [0.5, 0.5, 0.52], 0.25).map((c) => c * (1 - this.night * 0.6));
+    // Keep the horizon's own colour here. Mixing a quarter of neutral grey in
+    // was what drained every distant ridge to cream.
+    this.groundHaze = mixc(this.horizon, [0.5, 0.5, 0.52], 0.09).map((c) => c * (1 - this.night * 0.6));
     this.skyCol = mixc(this.zenith, this.horizon, 0.45).map((c) => c * 0.82);
     this.groundCol = mixc(this.groundHaze, [0.14, 0.11, 0.08], 0.68);
     this.skyExposure = this.biome?.skyExposure ?? 1;
@@ -2859,7 +2938,12 @@ class Env {
     // ambient/sun strength used by the mesh shaders
     const day = 1 - this.night;
     this.sunStrength = (0.25 + day * 0.95) * cloudDim;
-    this.ambient = mixc(this.skyCol, this.groundCol, 0.35).map((c) => c * (0.42 + this.cloud * 0.30));
+    // A floor under the night ambient. Without it the ground below the trail is
+    // pure black on the night biomes and the player cannot read the shape of
+    // what they are about to land on.
+    const moonFloor = this.night * 0.030;
+    this.ambient = mixc(this.skyCol, this.groundCol, 0.35)
+      .map((c, i) => c * (0.42 + this.cloud * 0.30) + moonFloor * [0.82, 0.90, 1.0][i]);
   }
 }
 
@@ -2898,13 +2982,98 @@ class Scenery {
     const trees = biome.trees || { kind: 'pine', density: 1, col: [0.16, 0.26, 0.18], colB: [0.24, 0.36, 0.22] };
     for (let bi = 0; bi < BANDS.length; bi++) {
       const band = BANDS[bi];
-      batch.fade = band.fade * (0.45 + env.fog * 0.5);
-      batch.haze = env.groundHaze;
+      batch.fade = band.fade * (0.36 + env.fog * 0.42);
+      // Fade toward the air overhead, not the warm band at the horizon. Using
+      // the ground haze alone turned every distant pine amber at dawn.
+      batch.haze = mixc(env.groundHaze, env.skyCol, 0.5);
       batch.tint = [1, 1, 1];
       this.drawBand(batch, cam, terrain, env, biome, trees, band, bi);
       batch.flush(cam.matrix(this._m || (this._m = new Float32Array(9))), env);
     }
     batch.fade = 0;
+  }
+
+  // Drawn after the bike: a near plane of silhouettes that the rider passes
+  // behind. Nothing here is lit or detailed — it is a dark shape sliding past
+  // at 1.7x parallax, and it is what stops the picture reading as a flat
+  // cardboard cut-out of trail, trees, sky.
+  drawForeground(batch, cam, terrain, env, biome) {
+    const trees = biome.trees || { kind: 'pine', density: 1 };
+    const px = cam.vx, py = cam.vy;
+    const P = 1.7;
+    const vis = cam.worldWidth * 0.62 + 14;
+    const cell = 17 / clamp(trees.density || 1, 0.4, 2);
+    const i0 = Math.floor((px - vis) / cell), i1 = Math.ceil((px + vis) / cell);
+    const groundY = terrain.heightAt(px);
+    const wind = env.windGust * (env.wind || 1);
+    const night = env.night || 0;
+    const col = mixc(env.groundCol || [0.1, 0.1, 0.12], [0.02, 0.025, 0.035], 0.55 + night * 0.2);
+
+    batch.fade = 0;
+    batch.haze = [0, 0, 0];
+    for (let i = i0; i <= i1; i++) {
+      const h1 = hash11(i * 3.71 + 311.3);
+      if (h1 > 0.46) continue;
+      const h2 = hash11(i * 1.93 + 77.1);
+      const h3 = hash11(i * 6.17 + 23.9);
+      // parallax: shapes slide past faster than the world behind them
+      const wx = (i + h2) * cell;
+      const sx = px + (wx - px) * P;
+      if (sx < px - vis || sx > px + vis) continue;
+      const base = groundY - cam.worldHeight * (0.30 + h3 * 0.20);
+      const sway = Math.sin(this.time * 1.4 + i * 2.1) * 0.035 * (0.4 + wind);
+      const S = cam.worldHeight * (0.34 + h2 * 0.30);
+      batch.push();
+      batch.setTransform(sx, base, sway * 0.5, 1);
+      const c = mixc(col, [0, 0, 0], h3 * 0.3);
+      if (h2 < 0.42) {
+        // a sheaf of tall grass or reeds
+        const n = 9 + Math.floor(h3 * 8);
+        for (let k = 0; k < n; k++) {
+          const f = k / n;
+          const bx = (f - 0.5) * S * 0.9;
+          const bh = S * (0.55 + hash11(k * 4.1 + i) * 0.75);
+          const lean = (hash11(k * 9.7 + i * 2) - 0.5) * 0.5 + sway * 3;
+          batch.capsule(bx, 0, bx + lean * bh, bh, S * 0.012 + 0.012, c,
+            { mat: MATL.FLAT, caps: false, taper: 0.1 });
+        }
+      } else if (h2 < 0.74) {
+        // a branch reaching in from the top of the frame
+        const top = base + cam.worldHeight * 1.05;
+        const dir = h3 < 0.5 ? -1 : 1;
+        batch.push();
+        batch.setTransform(sx, top, 0, 1);
+        const L = cam.worldHeight * (0.30 + h3 * 0.26);
+        batch.capsule(0, 0, dir * L, -L * 0.52, S * 0.030 + 0.03, c, { mat: MATL.FLAT, taper: 0.35 });
+        for (let k = 1; k <= 5; k++) {
+          const f = k / 6;
+          const bx = dir * L * f, by = -L * 0.52 * f;
+          const nl = L * (0.22 + hash11(k * 3.3 + i) * 0.20);
+          batch.capsule(bx, by, bx + dir * nl * 0.55, by - nl * 0.75, S * 0.016 + 0.016, c, { mat: MATL.FLAT, taper: 0.4 });
+          // needle clusters / leaves
+          for (let j = 0; j < 4; j++) {
+            const g = (j + 1) / 5;
+            batch.circle(bx + dir * nl * 0.55 * g, by - nl * 0.75 * g,
+              nl * (0.17 + hash11(j + k * 2 + i) * 0.12), c, { mat: MATL.FLAT, seg: 7 });
+          }
+        }
+        batch.pop();
+      } else {
+        // a boulder or stump shouldering into frame
+        const w = S * (0.55 + h3 * 0.5), hh = S * (0.42 + h3 * 0.3);
+        const pts = [];
+        const seg = 11;
+        for (let k = 0; k < seg; k++) {
+          const a = Math.PI * (k / (seg - 1));
+          const r = 1 + (hash11(k * 2.7 + i) - 0.5) * 0.30;
+          pts.push([Math.cos(a) * w * r, Math.sin(a) * hh * r]);
+        }
+        batch.poly(pts, c, { mat: MATL.FLAT, center: true, centerCol: mixc(c, [0, 0, 0], 0.25) });
+      }
+      batch.pop();
+    }
+    batch.flush(cam.matrix(this._mf || (this._mf = new Float32Array(9))), env);
+    batch.haze = [0, 0, 0];
   }
 
   drawBand(batch, cam, terrain, env, biome, trees, band, bi) {
@@ -2988,6 +3157,27 @@ class Scenery {
     }
     const cy = H * 1.0;
     b.poly([[sway * H - 0.10, cy - 0.25], [sway * H, cy + H * 0.09], [sway * H + 0.10, cy - 0.25]], lite, { mat: MATL.CLOTH, n: [0, 0.8] });
+
+    // A few bare spurs breaking the outline. Without them a stand of these is
+    // a row of identical triangles, which is what gives cheap 2-D forests
+    // away; two or three stray branches per tree is enough to kill that.
+    const spurs = 2 + Math.floor(h1 * 3);
+    for (let k = 0; k < spurs; k++) {
+      const f = 0.22 + hash11(k * 5.7 + h2 * 61) * 0.62;
+      const y = H * (0.12 + f * 0.82);
+      const dir = hash11(k * 2.3 + h3 * 17) < 0.5 ? -1 : 1;
+      const w = H * slim * Math.pow(1 - f, 0.85) * (1.15 + hash11(k * 8.1 + h1) * 0.55);
+      const x = sway * H * f * f * 1.1;
+      const droop = w * (0.18 + hash11(k + h3 * 9) * 0.30);
+      b.capsule(x, y, x + dir * w, y - droop, 0.022 + H * 0.004, trunkC,
+        { mat: MATL.FLAT, caps: false, taper: 0.3 });
+      const tipC = mixc(dark, lite, 0.25 + hash11(k * 3.7) * 0.3);
+      for (let j = 1; j <= 3; j++) {
+        const g = j / 3;
+        b.circle(x + dir * w * g, y - droop * g, w * (0.16 + hash11(j + k * 4) * 0.10) * (1.1 - g * 0.3),
+          mixc(tipC, [0, 0, 0], 0.15), { mat: MATL.CLOTH, seg: 7 });
+      }
+    }
   }
 
   deadTree(b, h1, h2, h3, sway, trees, env) {
@@ -5258,7 +5448,7 @@ const PT = {
   SNOW: 6, RAIN: 7, LEAF: 8, EMBER: 9, SHARD: 10, RING: 11, GLOW: 12,
 };
 
-const VS = /* glsl */`#version 300 es
+const PARTICLE_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 aPos;     // x, y, size, rot
@@ -5291,7 +5481,7 @@ void main(){
   gl_Position = vec4(wp.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const PARTICLE_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec2 vUV;
@@ -5361,7 +5551,7 @@ class Particles {
   constructor(glc) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'particles');
+    this.prog = glc.program(PARTICLE_VS, PARTICLE_FS, 'particles');
     this.n = 0;
     this.cap = MAX;
     // SoA pools
@@ -6028,7 +6218,10 @@ class TrickSystem {
     }
     const pts = Math.round(def.points * scale * (chains ? this.multiplier : 1));
     this.comboScore += Math.max(0, pts);
-    if (!chains) this.score += pts;      // negative / non-chaining go straight in
+    // Penalties (casing a landing) go straight in rather than through the
+    // combo, but the run total never goes negative: a bad run is worth nothing,
+    // not a debt.
+    if (!chains) this.score = Math.max(0, this.score + pts);
     const ev = {
       key, name: label ? `${def.name}: ${label}` : def.name, points: pts,
       color: def.color, t: this.t, x, y, combo: this.combo, mult: this.multiplier,
@@ -6058,7 +6251,7 @@ class TrickSystem {
     this.multiplier = 1;
   }
 
-  get displayScore() { return this.score + this.comboScore; }
+  get displayScore() { return Math.max(0, this.score + this.comboScore); }
 }
 
 // ===== src/core/input.js =============================================
@@ -6603,7 +6796,7 @@ const BIOMES = {
   forest: {
     snowPeaks: 0.55,
     name: 'Pine Hollow',
-    tod: 0.33, cloud: 0.26, fog: 0.30, wind: 0.9,
+    tod: 0.29, cloud: 0.26, fog: 0.30, wind: 0.9,
     rock: C('#6b6358'), soil: C('#6a4e34'), grass: C('#4d7a3a'),
     snowCover: 0, detail: 1.0, fringe: 0.19,
     tint: C('#ffc98e'), tintAmount: 0.12,
@@ -6619,7 +6812,7 @@ const BIOMES = {
   bog: {
     snowPeaks: 0.1,
     name: 'Blackwater Bog',
-    tod: 0.46, cloud: 0.92, fog: 0.72, wind: 1.6, rain: 0.75, storm: true,
+    tod: 0.69, cloud: 0.92, fog: 0.72, wind: 1.6, rain: 0.75, storm: true,
     rock: C('#5a5a58'), soil: C('#453325'), grass: C('#5a6b3a'),
     snowCover: 0, detail: 1.1, fringe: 0.22,
     tint: C('#8ea0a8'), tintAmount: 0.35, skyExposure: 0.78,
@@ -6635,7 +6828,7 @@ const BIOMES = {
   alpine: {
     snowPeaks: 1.0,
     name: 'Granite Spine',
-    tod: 0.52, cloud: 0.25, fog: 0.3, wind: 1.3, snow: 0.35,
+    tod: 0.31, cloud: 0.25, fog: 0.3, wind: 1.3, snow: 0.35,
     rock: C('#7d8390'), soil: C('#5c5245'), grass: C('#6b7a4a'),
     snowCover: 0.55, snowLine: 0.12, detail: 0.9, fringe: 0.12,
     tint: C('#bcd4f0'), tintAmount: 0.22,
@@ -6651,7 +6844,7 @@ const BIOMES = {
   canyon: {
     snowPeaks: 0.0,
     name: 'Red Mesa',
-    tod: 0.74, cloud: 0.18, fog: 0.34, wind: 1.1,
+    tod: 0.72, cloud: 0.18, fog: 0.34, wind: 1.1,
     rock: C('#a5563a'), soil: C('#8a4f31'), grass: C('#7c7a42'),
     snowCover: 0, detail: 0.85, fringe: 0.09,
     tint: C('#ff9c5c'), tintAmount: 0.30,
@@ -6667,7 +6860,7 @@ const BIOMES = {
   harbor: {
     snowPeaks: 0.0,
     name: 'Rust Harbour',
-    tod: 0.90, cloud: 0.48, fog: 0.5, wind: 1.2, rain: 0.25,
+    tod: 0.92, cloud: 0.48, fog: 0.5, wind: 1.2, rain: 0.25,
     rock: C('#4e5257'), soil: C('#4a4238'), grass: C('#48563a'),
     snowCover: 0, detail: 1.15, fringe: 0.13,
     tint: C('#4a5c8a'), tintAmount: 0.3, skyExposure: 0.9,
@@ -6684,7 +6877,7 @@ const BIOMES = {
   volcano: {
     snowPeaks: 0.0,
     name: 'Ashfall Ridge',
-    tod: 0.17, cloud: 0.70, fog: 0.60, wind: 1.5,
+    tod: 0.77, cloud: 0.70, fog: 0.60, wind: 1.5,
     rock: C('#3c3634'), soil: C('#2e2724'), grass: C('#55482c'),
     snowCover: 0, detail: 1.0, fringe: 0.1,
     tint: C('#ff6a33'), tintAmount: 0.42, skyExposure: 0.95,
@@ -6700,7 +6893,7 @@ const BIOMES = {
   tundra: {
     snowPeaks: 1.0,
     name: 'Aurora Flats',
-    tod: 0.03, cloud: 0.20, fog: 0.38, wind: 1.4, snow: 0.6, aurora: 1,
+    tod: 0.02, cloud: 0.20, fog: 0.38, wind: 1.4, snow: 0.6, aurora: 1,
     rock: C('#5e6675'), soil: C('#4a4a52'), grass: C('#55604a'),
     snowCover: 0.85, snowLine: 0.05, detail: 0.85, fringe: 0.1,
     tint: C('#5a78c0'), tintAmount: 0.3,
@@ -6717,7 +6910,7 @@ const BIOMES = {
   jungle: {
     snowPeaks: 0.0,
     name: 'Monsoon Cut',
-    tod: 0.40, cloud: 0.80, fog: 0.68, wind: 1.0, rain: 0.95, storm: true,
+    tod: 0.67, cloud: 0.80, fog: 0.68, wind: 1.0, rain: 0.95, storm: true,
     rock: C('#5c5a48'), soil: C('#5a3c22'), grass: C('#3f7a2e'),
     snowCover: 0, detail: 1.2, fringe: 0.26,
     tint: C('#7fae92'), tintAmount: 0.28, skyExposure: 0.85,
@@ -6733,7 +6926,7 @@ const BIOMES = {
   dunes: {
     snowPeaks: 0.0,
     name: 'Sunset Dunes',
-    tod: 0.78, cloud: 0.12, fog: 0.3, wind: 1.6,
+    tod: 0.755, cloud: 0.12, fog: 0.3, wind: 1.6,
     rock: C('#9a7a52'), soil: C('#b99a62'), grass: C('#9a9a52'),
     snowCover: 0, detail: 0.8, fringe: 0.06,
     tint: C('#ff8f4a'), tintAmount: 0.34,
@@ -6749,7 +6942,7 @@ const BIOMES = {
   neon: {
     snowPeaks: 0.0,
     name: 'Neon Underpass',
-    tod: 0.96, cloud: 0.55, fog: 0.55, wind: 0.8, rain: 0.6,
+    tod: 0.95, cloud: 0.55, fog: 0.55, wind: 0.8, rain: 0.6,
     rock: C('#3a3a46'), soil: C('#2e2e38'), grass: C('#3a4a44'),
     snowCover: 0, detail: 1.2, fringe: 0.08,
     tint: C('#8a4aff'), tintAmount: 0.4, skyExposure: 0.8,
@@ -7686,8 +7879,9 @@ class Game {
     // Not a crash — the rider is upright at the bottom of a hole with no way
     // out — but the run is over all the same, so put them back on the trail.
     if (live) {
-      const v = t.voids.find((z) => b.x >= z.x0 && b.x <= z.x1);
-      const sunk = (v && b.y < (v.rim ?? 0) - 1.6) || b.y < t.minY - 10;
+      const bb = bike.body;
+      const v = t.voids.find((z) => bb.x >= z.x0 && bb.x <= z.x1);
+      const sunk = (v && bb.y < (v.rim ?? 0) - 1.6) || bb.y < t.minY - 10;
       this.bailTimer = sunk ? this.bailTimer + dt : 0;
       if (this.bailTimer > 1.1) {
         this.bailTimer = 0;
@@ -7775,13 +7969,16 @@ class Game {
     // payout
     const base = trail.reward;
     const medalMul = medal === 'gold' ? 2.0 : medal === 'silver' ? 1.5 : medal === 'bronze' ? 1.2 : 1.0;
-    const styleCoins = Math.floor(score / 90);
+    // Style pays on a curve. A long clean run can bank a six-figure score once
+    // the combo multiplier gets going, and a linear rate would make the trail
+    // rewards and the medals irrelevant next to it.
+    const styleCoins = Math.floor(Math.sqrt(Math.max(0, score)) * 1.1);
     const cleanBonus = this.crashes === 0 ? Math.floor(base * 0.35) : 0;
     const firstClear = rec.cleared ? 0 : Math.floor(base * 0.8);
     rec.cleared = true;
     const coins = Math.floor(base * medalMul) + styleCoins + cleanBonus + firstClear;
     this.save.data.coins += coins;
-    this.save.data.xp += Math.floor(base / 10 + score / 400);
+    this.save.data.xp += Math.floor(base / 10 + Math.sqrt(Math.max(0, score)) * 0.25);
     this.sessionCoins = coins;
     this.save.mark();
     this.save.flush();
@@ -7872,7 +8069,7 @@ class Game {
       cam.follow(this.bike, t, dt, {
         fov: 1,
         shake: menu ? 0.35 : this.save.s.shake,
-        bias: menu ? -0.26 : 0,
+        bias: menu ? -0.46 : 0,
         zoom: menu ? 0.78 : 1,
       });
     }
@@ -7913,12 +8110,15 @@ class Game {
       }
       batch.mud = 0;
       this.vfx.draw(r.view, env);
+
+      // near-plane silhouettes the rider passes behind
+      this.scenery.drawForeground(batch, cam, t, env, this.biome);
     }
 
     // post
     const b = this.bike.body;
     const spd = Math.hypot(b.vx, b.vy);
-    const blurAmt = this.save.s.motionBlur * clamp01((spd - 9) / 30) * 0.030;
+    const blurAmt = this.save.s.motionBlur * clamp01((spd - 12) / 32) * 0.019;
     const sdir = spd > 0.1 ? [b.vx / spd, -b.vy / spd] : [0, 0];
     r.finish(env, cam, {
       bloom: 0.34 * this.save.s.bloom + (env.night > 0.4 ? 0.14 : 0),
@@ -7970,9 +8170,9 @@ class Game {
       batch.setTransform(cp.x, y, 0, 1);
       batch.capsule(0, 0, 0, 3.4, 0.055, [0.14, 0.14, 0.16], { mat: 2 });
       for (let i = 0; i < 5; i++) {
-        batch.capsule(0.06, 0.6 + i * 0.6, 0.06, 1.0 + i * 0.6, 0.045, col, { mat: 6, aux: pulse * 0.7, caps: false });
+        batch.capsule(0.06, 0.6 + i * 0.6, 0.06, 1.0 + i * 0.6, 0.045, col, { mat: 6, aux: pulse * 0.42, caps: false });
       }
-      batch.poly([[0.1, 2.6], [1.5, 3.0], [0.1, 3.4]], col, { mat: 6, aux: pulse * 0.5 });
+      batch.poly([[0.1, 2.6], [1.5, 3.0], [0.1, 3.4]], col, { mat: 6, aux: pulse * 0.30 });
       batch.pop();
     }
     // finish gate
@@ -8112,7 +8312,7 @@ class UI {
       this.btn('STATS', () => { g.audio.ui('click'); g.setState(STATE.STATS); }),
     );
     this.menuFoot = h('div', { class: 'menu-foot' });
-    wrap.append(h('div', { class: 'kicker' }, 'ORIGINAL PHYSICS RIDER'), logo, tag, acts, this.menuFoot);
+    wrap.append(h('div', { class: 'kicker' }, 'DOWNHILL \u00b7 MUD \u00b7 PHYSICS'), logo, tag, acts, this.menuFoot);
     this.menuBars = h('div', { class: 'menu-stats' });
     wrap.appendChild(this.menuBars);
     return wrap;
@@ -8408,9 +8608,17 @@ class UI {
       h('div', { class: 'pfoot' },
         this.btn('BACK', () => { g.audio.ui('back'); g.setState(g.prevState === STATE.PAUSE ? STATE.PAUSE : STATE.MENU); }, 'ghost', 'ESC'),
         h('div', { class: 'spacer' }),
-        this.btn('RESET PROGRESS', () => {
-          if (confirm('Erase all progress, coins and times?')) { g.save.reset(); location.reload(); }
-        }, 'ghost')),
+        this.btn('RESET PROGRESS', () => this.confirm(
+          'Erase everything?',
+          'All progress, times, medals, coins and unlocked bikes go. This cannot be undone.',
+          'ERASE', () => {
+            g.save.reset();
+            g.input.binds = structuredClone(DEFAULT_BINDS);
+            g.bike.setSpec(g.save.data.bike, g.save.bikeState(g.save.data.bike).upgrades);
+            g.applySettings();
+            g.toast('PROGRESS ERASED', 'Back to the start', '#ff7a1a');
+            g.setState(STATE.MENU);
+          }), 'ghost')),
     );
     return wrap;
   }
@@ -8495,6 +8703,24 @@ class UI {
     el.textContent = keyName(code);
     this.listening = null;
     return true;
+  }
+
+  // The viewer frame refuses window.confirm, and a browser dialog would look
+  // wrong here anyway, so destructive actions get their own panel.
+  confirm(title, body, okLabel, onOk) {
+    const g = this.g;
+    if (this.modal) this.modal.remove();
+    const close = () => { this.modal.remove(); this.modal = null; };
+    const card = h('div', { class: 'confirmcard card' },
+      h('div', { class: 'kicker', style: 'color:#ff5a3c' }, 'ARE YOU SURE'),
+      h('h2', {}, title),
+      h('p', { class: 'sub' }, body),
+      h('div', { class: 'pausebtns' },
+        this.btn(okLabel, () => { close(); onOk(); }, 'danger'),
+        this.btn('CANCEL', () => { g.audio.ui('back'); close(); }, 'ghost')));
+    this.modal = h('div', { class: 'modal', onclick: (e) => { if (e.target === this.modal) close(); } }, card);
+    this.root.appendChild(this.modal);
+    g.audio.ui('deny');
   }
 
   // ======================================================================
@@ -8880,6 +9106,7 @@ function keyName(code) {
 // ---------------------------------------------------------------------------
 
 
+
 const canvas = document.getElementById('gl');
 const uiRoot = document.getElementById('ui');
 const qs = new URLSearchParams(location.search);
@@ -8936,6 +9163,24 @@ const frameLimit = parseInt(qs.get('frames') || '0', 10);
 if (qs.get('quality')) { game.save.s.quality = qs.get('quality'); game.applySettings(); }
 let frames = 0;
 
+// ?auto=1 hands the controls to the same rider that runs behind the menus, so
+// a headless browser can play the real game — physics, HUD, crashes, respawns
+// and all — and surface anything that throws.
+let auto = null;
+if (qs.get('auto')) {
+  auto = new AutoRider(0);
+  game.input.touch.active = true;
+}
+function driveAuto(dt) {
+  if (!auto || !game.terrain) return;
+  if (game.state !== STATE.PLAY) { Object.assign(game.input.touch, { throttle: 0, brake: 0, lean: 0, pump: 0 }); return; }
+  const a = auto.step(dt, game.bike, game.terrain);
+  game.input.touch.throttle = a.throttle;
+  game.input.touch.brake = a.brake;
+  game.input.touch.lean = a.lean;
+  game.input.touch.pump = a.pump;
+}
+
 // ---------------------------------------------------------------------------
 // the loop
 let last = performance.now();
@@ -8945,6 +9190,7 @@ function frame(now) {
   last = now;
   acc += dt;
 
+  driveAuto(dt);
   game.update(dt);
   game.render(dt);
   ui.updateHUD(dt);
@@ -8961,6 +9207,11 @@ function frame(now) {
 game.loadShowcase(qs.get('trail') || null);
 if (qs.get('go')) game.loadTrail(qs.get('go'));
 game.setState(qs.get('go') ? game.state : STATE.MENU);
+// ?warm=N advances the simulation N steps without drawing, so a capture or a
+// headless test can start from somewhere down the trail instead of paying to
+// render every frame of the way there.
+const warm = Math.min(4000, parseInt(qs.get('warm') || '0', 10));
+for (let i = 0; i < warm; i++) { driveAuto(1 / 60); game.update(1 / 60); }
 document.body.classList.add('ready');
 requestAnimationFrame(frame);
 

@@ -49,14 +49,16 @@ export class Camera {
     const fwd = Math.sign(b.vx) || 1;
 
     // look ahead in the direction of travel, more at speed
-    const lead = clamp(b.vx * 0.42, -7, 12);
+    // Enough to see what is coming without shoving the rider off the left edge
+    // of the screen: at top speed this puts them about a third of the way in.
+    const lead = clamp(b.vx * 0.22, -5, 6);
     const vertLead = clamp(b.vy * 0.16, -4.5, 5);
     const airLift = clamp01(bike.airTime * 1.6) * clamp01(bike.airHeight / 5) * 2.2;
 
     // bias pushes the bike off-centre: used behind the menus so the action sits
     // clear of the text column instead of under it
     const bias = (settings.bias ?? 0) * this.worldWidth * 0.5;
-    this.targetX = b.x + lead + fwd * 1.2 - bias;
+    this.targetX = b.x + lead + fwd * 0.8 - bias;
     // Sit the rider high in the frame. The ground below the trail is a shadowed
     // cut bank with nothing to look at, so the screen is better spent on sky,
     // ridgelines and whatever is coming next.

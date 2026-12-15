@@ -8,7 +8,7 @@ export const BIOMES = {
   forest: {
     snowPeaks: 0.55,
     name: 'Pine Hollow',
-    tod: 0.33, cloud: 0.26, fog: 0.30, wind: 0.9,
+    tod: 0.29, cloud: 0.26, fog: 0.30, wind: 0.9,
     rock: C('#6b6358'), soil: C('#6a4e34'), grass: C('#4d7a3a'),
     snowCover: 0, detail: 1.0, fringe: 0.19,
     tint: C('#ffc98e'), tintAmount: 0.12,
@@ -24,7 +24,7 @@ export const BIOMES = {
   bog: {
     snowPeaks: 0.1,
     name: 'Blackwater Bog',
-    tod: 0.46, cloud: 0.92, fog: 0.72, wind: 1.6, rain: 0.75, storm: true,
+    tod: 0.69, cloud: 0.92, fog: 0.72, wind: 1.6, rain: 0.75, storm: true,
     rock: C('#5a5a58'), soil: C('#453325'), grass: C('#5a6b3a'),
     snowCover: 0, detail: 1.1, fringe: 0.22,
     tint: C('#8ea0a8'), tintAmount: 0.35, skyExposure: 0.78,
@@ -40,7 +40,7 @@ export const BIOMES = {
   alpine: {
     snowPeaks: 1.0,
     name: 'Granite Spine',
-    tod: 0.52, cloud: 0.25, fog: 0.3, wind: 1.3, snow: 0.35,
+    tod: 0.31, cloud: 0.25, fog: 0.3, wind: 1.3, snow: 0.35,
     rock: C('#7d8390'), soil: C('#5c5245'), grass: C('#6b7a4a'),
     snowCover: 0.55, snowLine: 0.12, detail: 0.9, fringe: 0.12,
     tint: C('#bcd4f0'), tintAmount: 0.22,
@@ -56,7 +56,7 @@ export const BIOMES = {
   canyon: {
     snowPeaks: 0.0,
     name: 'Red Mesa',
-    tod: 0.74, cloud: 0.18, fog: 0.34, wind: 1.1,
+    tod: 0.72, cloud: 0.18, fog: 0.34, wind: 1.1,
     rock: C('#a5563a'), soil: C('#8a4f31'), grass: C('#7c7a42'),
     snowCover: 0, detail: 0.85, fringe: 0.09,
     tint: C('#ff9c5c'), tintAmount: 0.30,
@@ -72,7 +72,7 @@ export const BIOMES = {
   harbor: {
     snowPeaks: 0.0,
     name: 'Rust Harbour',
-    tod: 0.90, cloud: 0.48, fog: 0.5, wind: 1.2, rain: 0.25,
+    tod: 0.92, cloud: 0.48, fog: 0.5, wind: 1.2, rain: 0.25,
     rock: C('#4e5257'), soil: C('#4a4238'), grass: C('#48563a'),
     snowCover: 0, detail: 1.15, fringe: 0.13,
     tint: C('#4a5c8a'), tintAmount: 0.3, skyExposure: 0.9,
@@ -89,7 +89,7 @@ export const BIOMES = {
   volcano: {
     snowPeaks: 0.0,
     name: 'Ashfall Ridge',
-    tod: 0.17, cloud: 0.70, fog: 0.60, wind: 1.5,
+    tod: 0.77, cloud: 0.70, fog: 0.60, wind: 1.5,
     rock: C('#3c3634'), soil: C('#2e2724'), grass: C('#55482c'),
     snowCover: 0, detail: 1.0, fringe: 0.1,
     tint: C('#ff6a33'), tintAmount: 0.42, skyExposure: 0.95,
@@ -105,7 +105,7 @@ export const BIOMES = {
   tundra: {
     snowPeaks: 1.0,
     name: 'Aurora Flats',
-    tod: 0.03, cloud: 0.20, fog: 0.38, wind: 1.4, snow: 0.6, aurora: 1,
+    tod: 0.02, cloud: 0.20, fog: 0.38, wind: 1.4, snow: 0.6, aurora: 1,
     rock: C('#5e6675'), soil: C('#4a4a52'), grass: C('#55604a'),
     snowCover: 0.85, snowLine: 0.05, detail: 0.85, fringe: 0.1,
     tint: C('#5a78c0'), tintAmount: 0.3,
@@ -122,7 +122,7 @@ export const BIOMES = {
   jungle: {
     snowPeaks: 0.0,
     name: 'Monsoon Cut',
-    tod: 0.40, cloud: 0.80, fog: 0.68, wind: 1.0, rain: 0.95, storm: true,
+    tod: 0.67, cloud: 0.80, fog: 0.68, wind: 1.0, rain: 0.95, storm: true,
     rock: C('#5c5a48'), soil: C('#5a3c22'), grass: C('#3f7a2e'),
     snowCover: 0, detail: 1.2, fringe: 0.26,
     tint: C('#7fae92'), tintAmount: 0.28, skyExposure: 0.85,
@@ -138,7 +138,7 @@ export const BIOMES = {
   dunes: {
     snowPeaks: 0.0,
     name: 'Sunset Dunes',
-    tod: 0.78, cloud: 0.12, fog: 0.3, wind: 1.6,
+    tod: 0.755, cloud: 0.12, fog: 0.3, wind: 1.6,
     rock: C('#9a7a52'), soil: C('#b99a62'), grass: C('#9a9a52'),
     snowCover: 0, detail: 0.8, fringe: 0.06,
     tint: C('#ff8f4a'), tintAmount: 0.34,
@@ -154,7 +154,7 @@ export const BIOMES = {
   neon: {
     snowPeaks: 0.0,
     name: 'Neon Underpass',
-    tod: 0.96, cloud: 0.55, fog: 0.55, wind: 0.8, rain: 0.6,
+    tod: 0.95, cloud: 0.55, fog: 0.55, wind: 0.8, rain: 0.6,
     rock: C('#3a3a46'), soil: C('#2e2e38'), grass: C('#3a4a44'),
     snowCover: 0, detail: 1.2, fringe: 0.08,
     tint: C('#8a4aff'), tintAmount: 0.4, skyExposure: 0.8,

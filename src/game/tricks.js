@@ -176,7 +176,10 @@ export class TrickSystem {
     }
     const pts = Math.round(def.points * scale * (chains ? this.multiplier : 1));
     this.comboScore += Math.max(0, pts);
-    if (!chains) this.score += pts;      // negative / non-chaining go straight in
+    // Penalties (casing a landing) go straight in rather than through the
+    // combo, but the run total never goes negative: a bad run is worth nothing,
+    // not a debt.
+    if (!chains) this.score = Math.max(0, this.score + pts);
     const ev = {
       key, name: label ? `${def.name}: ${label}` : def.name, points: pts,
       color: def.color, t: this.t, x, y, combo: this.combo, mult: this.multiplier,
@@ -206,5 +209,5 @@ export class TrickSystem {
     this.multiplier = 1;
   }
 
-  get displayScore() { return this.score + this.comboScore; }
+  get displayScore() { return Math.max(0, this.score + this.comboScore); }
 }

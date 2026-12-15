@@ -26,8 +26,10 @@ export class Scenery {
     const trees = biome.trees || { kind: 'pine', density: 1, col: [0.16, 0.26, 0.18], colB: [0.24, 0.36, 0.22] };
     for (let bi = 0; bi < BANDS.length; bi++) {
       const band = BANDS[bi];
-      batch.fade = band.fade * (0.45 + env.fog * 0.5);
-      batch.haze = env.groundHaze;
+      batch.fade = band.fade * (0.36 + env.fog * 0.42);
+      // Fade toward the air overhead, not the warm band at the horizon. Using
+      // the ground haze alone turned every distant pine amber at dawn.
+      batch.haze = mixc(env.groundHaze, env.skyCol, 0.5);
       batch.tint = [1, 1, 1];
       this.drawBand(batch, cam, terrain, env, biome, trees, band, bi);
       batch.flush(cam.matrix(this._m || (this._m = new Float32Array(9))), env);
@@ -199,6 +201,27 @@ export class Scenery {
     }
     const cy = H * 1.0;
     b.poly([[sway * H - 0.10, cy - 0.25], [sway * H, cy + H * 0.09], [sway * H + 0.10, cy - 0.25]], lite, { mat: MATL.CLOTH, n: [0, 0.8] });
+
+    // A few bare spurs breaking the outline. Without them a stand of these is
+    // a row of identical triangles, which is what gives cheap 2-D forests
+    // away; two or three stray branches per tree is enough to kill that.
+    const spurs = 2 + Math.floor(h1 * 3);
+    for (let k = 0; k < spurs; k++) {
+      const f = 0.22 + hash11(k * 5.7 + h2 * 61) * 0.62;
+      const y = H * (0.12 + f * 0.82);
+      const dir = hash11(k * 2.3 + h3 * 17) < 0.5 ? -1 : 1;
+      const w = H * slim * Math.pow(1 - f, 0.85) * (1.15 + hash11(k * 8.1 + h1) * 0.55);
+      const x = sway * H * f * f * 1.1;
+      const droop = w * (0.18 + hash11(k + h3 * 9) * 0.30);
+      b.capsule(x, y, x + dir * w, y - droop, 0.022 + H * 0.004, trunkC,
+        { mat: MATL.FLAT, caps: false, taper: 0.3 });
+      const tipC = mixc(dark, lite, 0.25 + hash11(k * 3.7) * 0.3);
+      for (let j = 1; j <= 3; j++) {
+        const g = j / 3;
+        b.circle(x + dir * w * g, y - droop * g, w * (0.16 + hash11(j + k * 4) * 0.10) * (1.1 - g * 0.3),
+          mixc(tipC, [0, 0, 0], 0.15), { mat: MATL.CLOTH, seg: 7 });
+      }
+    }
   }
 
   deadTree(b, h1, h2, h3, sway, trees, env) {

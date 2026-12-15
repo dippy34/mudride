@@ -14,7 +14,7 @@ export const PT = {
   SNOW: 6, RAIN: 7, LEAF: 8, EMBER: 9, SHARD: 10, RING: 11, GLOW: 12,
 };
 
-const VS = /* glsl */`#version 300 es
+const PARTICLE_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 aPos;     // x, y, size, rot
@@ -47,7 +47,7 @@ void main(){
   gl_Position = vec4(wp.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const PARTICLE_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec2 vUV;
@@ -117,7 +117,7 @@ export class Particles {
   constructor(glc) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'particles');
+    this.prog = glc.program(PARTICLE_VS, PARTICLE_FS, 'particles');
     this.n = 0;
     this.cap = MAX;
     // SoA pools

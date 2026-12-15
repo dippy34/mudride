@@ -8,7 +8,7 @@
 import { GLSL_COMMON } from './gl.js';
 import { clamp, clamp01 } from '../core/math.js';
 
-const VS = /* glsl */`#version 300 es
+const WATER_VS = /* glsl */`#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
 layout(location=1) in vec4 aInfo;   // x: surfaceY, y: depth01, z: shoreDist, w: flow
@@ -23,7 +23,7 @@ void main(){
   gl_Position = vec4(p.xy, 0.0, 1.0);
 }`;
 
-const FS = /* glsl */`#version 300 es
+const WATER_FS = /* glsl */`#version 300 es
 precision highp float;
 ${GLSL_COMMON}
 in vec2 vPos;
@@ -104,7 +104,7 @@ export class Water {
   constructor(glc, maxVerts = 4096) {
     this.glc = glc;
     const gl = glc.gl;
-    this.prog = glc.program(VS, FS, 'water');
+    this.prog = glc.program(WATER_VS, WATER_FS, 'water');
     this.max = maxVerts;
     this.pos = new Float32Array(maxVerts * 2);
     this.info = new Float32Array(maxVerts * 4);

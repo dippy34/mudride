@@ -196,8 +196,11 @@ void main(){
     vec2 d = uv - uSpeedOrigin;
     float ang = atan(d.y, d.x);
     float r = length(d);
-    float lines = sat(vnoise(vec2(ang * 34.0, uTime * 2.0)) * 1.8 - 0.75);
-    col += vec3(1.0) * lines * sat(r * 2.2 - 0.45) * uSpeedLines * 0.5;
+    // 34 cells around the circle made wedges ten degrees wide — a fan of
+    // coloured spokes across the sky rather than streaks past the camera.
+    float lines = sat(vnoise(vec2(ang * 150.0, uTime * 2.0)) * 1.9 - 0.80);
+    float edge = smoothstep(0.26, 0.72, r);
+    col += vec3(1.0) * lines * edge * uSpeedLines * 0.42;
   }
 
   // --- tonemap + grade ----------------------------------------------------

@@ -356,3 +356,12 @@ body.ready #boot{opacity:0;visibility:hidden;pointer-events:none}
 #boot .bfail p{letter-spacing:.1em}
 .nojs{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
   background:var(--bg);color:#fff;font:600 14px var(--sans);z-index:1000}
+
+/* ---- confirmation modal --------------------------------------------- */
+.modal{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,7,9,.72);backdrop-filter:blur(6px);animation:fade .18s ease both;pointer-events:auto}
+.confirmcard{width:min(420px,88vw);padding:26px 26px 22px;text-align:center}
+.confirmcard h2{font:800 22px/1.15 var(--sans);letter-spacing:-.01em;margin:8px 0 8px}
+.confirmcard .sub{margin-bottom:20px}
+.btn-main.danger{background:linear-gradient(180deg,#ff5a3c,#d9341c);border-color:#ff7a5c;color:#fff}
+.btn-main.danger:hover{filter:brightness(1.1)}

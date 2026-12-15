@@ -39,16 +39,25 @@ uniform float uWind;
 // ---- atmosphere -----------------------------------------------------------
 vec3 atmosphere(vec3 rd, vec3 sd){
   float h = sat(rd.y * 0.5 + 0.5);
-  float horizon = pow(1.0 - sat(rd.y), 3.2);
-  vec3 col = mix(uHorizon, uZenith, pow(sat(rd.y), 0.55));
+  // The camera only sees a narrow band of sky, so rd.y never gets far above
+  // zero. Scaling it before the gradient and tightening the horizon term is
+  // what stops the whole sky reading as one flat wash of haze.
+  float up = sat(rd.y * 1.75);
+  float horizon = pow(1.0 - sat(rd.y * 2.7), 4.0);
+  vec3 col = mix(uHorizon, uZenith, pow(up, 0.52));
   // forward Mie scattering around the sun
   float mu = dot(rd, sd);
   float mie = pow(sat(mu * 0.5 + 0.5), 10.0);
   float glow = pow(sat(mu), 8.0);
   col += uSunCol * (mie * 0.42 + glow * 0.9) * (1.0 - uNight * 0.75);
-  // warm band right at the horizon, stronger at low sun
+  // Warm band at the horizon. This used to be a uniform wash across the whole
+  // sky, which is what flattened every scene to grey cream. A real low sun
+  // lights the horizon it is standing on and leaves the opposite side blue,
+  // so the band is weighted by how close the ray is to the sun's azimuth.
   float lowSun = sat(1.0 - sd.y * 2.2);
-  col += uGroundHaze * horizon * (0.55 + lowSun * 0.9);
+  float azim = sat(dot(normalize(vec3(rd.x, 0.0, rd.z)), normalize(vec3(sd.x, 0.0, sd.z))) * 0.5 + 0.5);
+  float side = 0.22 + 0.78 * pow(azim, 1.6);
+  col += uGroundHaze * horizon * (0.16 + lowSun * 0.62) * side;
   return col;
 }
 
@@ -56,7 +65,7 @@ vec3 atmosphere(vec3 rd, vec3 sd){
 float cloudShape(vec2 p, float cov, float detail){
   float f = fbm(p, 5);
   f += 0.26 * fbm(p * 4.3 + vec2(uTime * 0.02, 0.0), 3) * detail;
-  float c = sat((f - (1.0 - cov) * 0.95) / max(0.08, cov * 0.75));
+  float c = sat((f - (1.0 - cov) * 0.97) / max(0.06, cov * 0.72));
   return c * c * (3.0 - 2.0 * c);
 }
 
@@ -64,7 +73,14 @@ vec4 cloudLayer(vec3 rd, vec3 sd, float alt, float cov, float scale, float speed
   if (rd.y <= 0.012) return vec4(0.0);
   float t = alt / rd.y;
   if (t > 900.0) return vec4(0.0);
-  vec2 p = (rd.xz / max(rd.y, 0.012)) * alt * scale;
+  // Dome mapping, not a ground plane. Over a field of view this narrow any
+  // depth term in the horizontal coordinate turns lines of constant u into
+  // rays through the vanishing point, and the deck comes out as a radial fan
+  // of streaks. Azimuth across, elevation down, and the clouds stay clouds.
+  float py = max(rd.y, 0.05);
+  float ang = atan(rd.x, max(rd.z, 0.05));
+  float el = pow(1.0 - sat(py * 2.0), 1.6);
+  vec2 p = vec2(ang * 2.2, el * 3.4) * alt * scale * 6.0;
   p += vec2(uTime * speed * uWind, uTime * speed * 0.21) + uSeed * 31.0;
   float d = cloudShape(p, cov, detail);
   if (d < 0.004) return vec4(0.0);
@@ -174,12 +190,17 @@ void main(){
   col += uSunCol * exp(-sunD * 9.0) * 0.5 * (1.0 - uNight);
 
   // cloud decks (high cirrus + main deck)
-  vec4 hi = cloudLayer(rd, sd, 1.0, sat(uCloud * 0.75 + 0.16), 0.055, 0.010, 0.5);
-  col = mix(col, hi.rgb, hi.a * 0.55);
+  vec4 hi = cloudLayer(rd, sd, 1.0, sat(uCloud * 0.62 + 0.05), 0.055, 0.010, 0.5);
+  col = mix(col, hi.rgb, hi.a * 0.38);
   vec4 lo = cloudLayer(rd, sd, uCloudAlt, uCloud, 0.028, 0.022, 1.0);
   col = mix(col, lo.rgb, lo.a);
 
   // ---- parallax terrain bands ---------------------------------------------
+  // Whatever the sky ended up being — gradient, clouds, sun glow — is what the
+  // far ranges have to sit against. Anchoring them to it keeps the depth order
+  // right in every biome, instead of trusting a hand-picked pale grey that can
+  // come out brighter than the sky behind it.
+  vec3 skyBehind = col;
   int count = int(uLayerCount);
   for (int i = 0; i < 5; i++){
     if (i >= count) break;
@@ -195,27 +216,32 @@ void main(){
       // shade: lit on the sun-facing slope
       float slope = (ridgeLine(sx + 0.02, pr.z, pr.w, float(i) * 11.0 + uSeed * 3.0) - h) / 0.02;
       float lit = sat(0.5 + slope * sign(sd.x) * 0.55);
-      lc *= 0.72 + lit * 0.55;
-      lc += uSunCol * pow(lit, 3.0) * 0.22 * (1.0 - uNight);
+      lc *= 0.66 + lit * 0.46;
+      lc += uSunCol * pow(lit, 3.0) * 0.15 * (1.0 - uNight);
       // snow caps on the upper slopes of far ranges
       float snowT = sat((ndc.y - uSnowLine) * 9.0);
       float snowN = sat(fbm(vec2(sx * 5.0, ndc.y * 14.0), 3) * 1.5 - 0.25);
       float snowBand = sat(1.0 - pr.x * 3.0);   // only the far ranges
       lc = mix(lc, uSnowCol * (0.82 + lit * 0.55), sat(snowT * snowN) * snowBand * uSnowAmt);
-      // aerial perspective: distant bands wash toward the horizon colour
+      // aerial perspective: distant bands converge on the sky behind them,
+      // staying a touch darker so the ridge line still reads
       float depth = 1.0 - pr.x;
-      vec3 haze = mix(uHorizon, uGroundHaze, 0.30) * (0.88 + uFog * 0.3);
-      lc = mix(lc, haze, pow(depth, uHazePow) * (0.30 + uFog * 0.40));
+      vec3 haze = mix(skyBehind * 0.80, uGroundHaze, 0.18) * (0.92 + uFog * 0.14);
+      lc = mix(lc, haze, pow(depth, uHazePow) * (0.50 + uFog * 0.34));
       // a thin fog shelf hugging the base of each band
       float band = sat((h - ndc.y) * 3.4);
-      lc = mix(lc, haze, sat(0.30 - band * 0.9) * (0.25 + uFog * 0.7));
+      lc = mix(lc, haze, sat(0.26 - band * 0.95) * (0.12 + uFog * 0.48));
       col = mix(col, lc, cover);
     }
   }
 
-  // ground-level haze lifting from the valley floor
+  // ground-level haze lifting from the valley floor, broken up so the strip
+  // below the last ridge is not one flat wash of colour
   float lowFog = sat((-ndc.y - 0.18) * 1.3) * uFog;
-  col = mix(col, mix(uGroundHaze, uHorizon, 0.4), lowFog * 0.28);
+  vec3 valley = mix(uGroundHaze, uHorizon, 0.4);
+  float vn = fbm(vec2(ndc.x * uAspect * 2.6 + uCam.x * 0.012 + uSeed, ndc.y * 5.0), 4);
+  valley *= 0.80 + vn * 0.40;
+  col = mix(col, valley, lowFog * 0.28);
 
   oCol = vec4(col * uExposure, 1.0);
 }
