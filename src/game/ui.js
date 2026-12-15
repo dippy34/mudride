@@ -93,7 +93,9 @@ export class UI {
       case STATE.CRASH:
         this.hideAll(); this.hud.classList.add('on'); break;
     }
-    this.touch.classList.toggle('on', this.isTouch() && (s === STATE.PLAY || s === STATE.COUNTDOWN || s === STATE.CRASH));
+    const touchOn = this.isTouch() && (s === STATE.PLAY || s === STATE.COUNTDOWN || s === STATE.CRASH);
+    this.touch.classList.toggle('on', touchOn);
+    this.hud.classList.toggle('touch', touchOn);
   }
 
   isTouch() { return matchMedia('(pointer: coarse)').matches; }
@@ -443,7 +445,13 @@ export class UI {
       h('div', { class: 'lab' }, label, desc ? h('span', {}, desc) : null),
       h('div', { class: 'seg' }, ...opts.map(([v, l]) => h('button', {
         class: s[key] === v ? 'on' : '',
-        onclick: () => { s[key] = v; g.save.mark(); g.applySettings(); g.audio.ui('click'); this.refreshSettings(); },
+        onclick: () => {
+          s[key] = v; g.save.mark(); g.applySettings(); g.audio.ui('click');
+          // picking a quality by hand means the player has made the call: stop
+          // the frame-time governor from overriding it
+          if (key === 'quality') g.perfLocked = true;
+          this.refreshSettings();
+        },
       }, l))));
 
     const slider = (label, desc, key, min = 0, max = 1, step = 0.05) => {

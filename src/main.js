@@ -58,7 +58,13 @@ addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefau
 // ---------------------------------------------------------------------------
 // dev / capture hooks
 const frameLimit = parseInt(qs.get('frames') || '0', 10);
-if (qs.get('quality')) { game.save.s.quality = qs.get('quality'); game.applySettings(); }
+if (qs.get('quality')) {
+  // an explicit quality is a fixed condition for a test or a capture, so the
+  // adaptive governor must not move it
+  game.save.s.quality = qs.get('quality');
+  game.perfLocked = true;
+  game.applySettings();
+}
 let frames = 0;
 
 // ?auto=1 hands the controls to the same rider that runs behind the menus, so

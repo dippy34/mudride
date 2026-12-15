@@ -72,6 +72,41 @@ export class Game {
     this.freeRide = false;
     this.sessionCoins = 0;
     this.photoMode = false;
+    // Adaptive quality. A fixed 'high' default is a bet on the player's GPU;
+    // this watches real frame times and gives ground if the machine cannot
+    // hold a playable rate. It never steps back up on its own, because a
+    // machine sitting right on the boundary would then oscillate.
+    this.perf = { samples: [], warm: 4 };
+    this.perfLocked = false;
+  }
+
+  static QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
+
+  tickPerf(dtRaw) {
+    if (this.perfLocked) return;
+    const p = this.perf;
+    // a frame over a third of a second is a stall, a tab switch or a load,
+    // not a measurement
+    if (dtRaw > 0.34 || dtRaw <= 0) { p.samples.length = 0; p.warm = 2; return; }
+    if (p.warm > 0) { p.warm -= dtRaw; return; }
+    p.samples.push(dtRaw);
+    if (p.samples.length < 120) return;
+    const median = p.samples.slice().sort((a, b) => a - b)[60];
+    p.samples.length = 0;
+    const order = Game.QUALITY_ORDER;
+    const i = order.indexOf(this.save.s.quality);
+    if (i <= 0) { this.perfLocked = true; return; }
+    // A display capped at 30 Hz hands out 33 ms frames however light the
+    // scene is, and one threshold would walk such a machine all the way down
+    // for no reason. The last step costs the most, so it asks for clearer
+    // evidence: under 25 fps rather than under 42.
+    if (median <= (i === 1 ? 0.040 : 0.0238)) return;
+    const next = order[i - 1];
+    this.save.s.quality = next;
+    this.save.mark();
+    this.applySettings();
+    this.toast('GRAPHICS LOWERED', `${next.toUpperCase()} \u00b7 change it in settings`, '#ffcf4a');
+    p.warm = 4;
   }
 
   applySettings() {
@@ -222,6 +257,7 @@ export class Game {
 
   // --- main tick ------------------------------------------------------------
   update(dtRaw) {
+    this.tickPerf(dtRaw);
     const dt = Math.min(0.05, dtRaw);
     this.time += dt;
     this.stateTime += dt;

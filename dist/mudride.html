@@ -235,7 +235,8 @@ button,.btn{font-family:inherit;color:inherit;background:none;border:none;cursor
 .progress .me{position:absolute;top:-5px;width:11px;height:11px;border-radius:50%;background:#fff;
   box-shadow:0 0 0 2px rgba(0,0,0,.5),0 0 14px rgba(255,255,255,.75);transform:translateX(-50%)}
 .progress .lbl{display:flex;justify-content:space-between;margin-top:7px;font:600 9.5px/1 var(--mono);
-  letter-spacing:.16em;color:var(--dim2)}
+  letter-spacing:.16em;color:var(--dim2);text-shadow:0 1px 5px rgba(0,0,0,.9)}
+.progress .track{box-shadow:0 1px 6px rgba(0,0,0,.55)}
 
 /* popups */
 #popups{position:absolute;left:50%;top:40%;transform:translateX(-50%);display:flex;flex-direction:column;
@@ -342,7 +343,33 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 #t-left{left:22px;bottom:36px;width:76px;height:76px}
 #t-right{left:112px;bottom:36px;width:76px;height:76px}
 #t-pump{right:22px;bottom:16px;width:66px;height:66px}
-#t-pause{top:18px;right:18px;width:42px;height:42px;font-size:14px}
+#t-pause{top:14px;left:50%;margin-left:-21px;width:42px;height:42px;font-size:14px}
+
+/* With the touch pads up, the thumb clusters sit exactly where the speedo and
+   the style box live on desktop, so the readouts move to the edges: the top
+   strip carries time, pause and style, the progress bar hangs under the pause
+   key, and the dial drops to the bottom middle between the two thumb pads --
+   nothing is left floating over the middle of the picture. */
+#hud.touch .hud-tl{top:12px;left:12px;gap:6px}
+#hud.touch .timer{font-size:26px}
+#hud.touch .timer small{font-size:9px;margin-bottom:2px}
+#hud.touch .delta{font-size:11px}
+#hud.touch .hud-tr{top:12px;right:12px}
+#hud.touch .scorebox .v{font-size:20px}
+#hud.touch .scorebox .l{font-size:8.5px;letter-spacing:.18em}
+#hud.touch .hud-br{left:50%;right:auto;bottom:8px;transform:translateX(-50%);align-items:center;gap:10px}
+#hud.touch .speedo{width:86px;height:86px}
+#hud.touch .speedo .num b{font-size:21px}
+#hud.touch .speedo .num span{font-size:8px}
+#hud.touch .airbar{height:58px}
+#hud.touch .gearbox .g{font-size:21px}
+#hud.touch .gearbox .l{font-size:8px}
+#hud.touch .progress{bottom:auto;top:62px;width:min(40vw,300px)}
+#hud.touch .progress .lbl{font-size:8.5px;letter-spacing:.1em;margin-top:5px}
+#hud.touch #toasts{top:94px;transform:translateX(-50%) scale(.86);transform-origin:top center}
+#hud.touch #popups{top:46%}
+#hud.touch .pop{font-size:17px}
+#hud.touch .pop.big{font-size:26px}
 
 /* ---------- misc ---------- */
 .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
@@ -7619,6 +7646,41 @@ class Game {
     this.freeRide = false;
     this.sessionCoins = 0;
     this.photoMode = false;
+    // Adaptive quality. A fixed 'high' default is a bet on the player's GPU;
+    // this watches real frame times and gives ground if the machine cannot
+    // hold a playable rate. It never steps back up on its own, because a
+    // machine sitting right on the boundary would then oscillate.
+    this.perf = { samples: [], warm: 4 };
+    this.perfLocked = false;
+  }
+
+  static QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
+
+  tickPerf(dtRaw) {
+    if (this.perfLocked) return;
+    const p = this.perf;
+    // a frame over a third of a second is a stall, a tab switch or a load,
+    // not a measurement
+    if (dtRaw > 0.34 || dtRaw <= 0) { p.samples.length = 0; p.warm = 2; return; }
+    if (p.warm > 0) { p.warm -= dtRaw; return; }
+    p.samples.push(dtRaw);
+    if (p.samples.length < 120) return;
+    const median = p.samples.slice().sort((a, b) => a - b)[60];
+    p.samples.length = 0;
+    const order = Game.QUALITY_ORDER;
+    const i = order.indexOf(this.save.s.quality);
+    if (i <= 0) { this.perfLocked = true; return; }
+    // A display capped at 30 Hz hands out 33 ms frames however light the
+    // scene is, and one threshold would walk such a machine all the way down
+    // for no reason. The last step costs the most, so it asks for clearer
+    // evidence: under 25 fps rather than under 42.
+    if (median <= (i === 1 ? 0.040 : 0.0238)) return;
+    const next = order[i - 1];
+    this.save.s.quality = next;
+    this.save.mark();
+    this.applySettings();
+    this.toast('GRAPHICS LOWERED', `${next.toUpperCase()} \u00b7 change it in settings`, '#ffcf4a');
+    p.warm = 4;
   }
 
   applySettings() {
@@ -7769,6 +7831,7 @@ class Game {
 
   // --- main tick ------------------------------------------------------------
   update(dtRaw) {
+    this.tickPerf(dtRaw);
     const dt = Math.min(0.05, dtRaw);
     this.time += dt;
     this.stateTime += dt;
@@ -8353,7 +8416,9 @@ class UI {
       case STATE.CRASH:
         this.hideAll(); this.hud.classList.add('on'); break;
     }
-    this.touch.classList.toggle('on', this.isTouch() && (s === STATE.PLAY || s === STATE.COUNTDOWN || s === STATE.CRASH));
+    const touchOn = this.isTouch() && (s === STATE.PLAY || s === STATE.COUNTDOWN || s === STATE.CRASH);
+    this.touch.classList.toggle('on', touchOn);
+    this.hud.classList.toggle('touch', touchOn);
   }
 
   isTouch() { return matchMedia('(pointer: coarse)').matches; }
@@ -8703,7 +8768,13 @@ class UI {
       h('div', { class: 'lab' }, label, desc ? h('span', {}, desc) : null),
       h('div', { class: 'seg' }, ...opts.map(([v, l]) => h('button', {
         class: s[key] === v ? 'on' : '',
-        onclick: () => { s[key] = v; g.save.mark(); g.applySettings(); g.audio.ui('click'); this.refreshSettings(); },
+        onclick: () => {
+          s[key] = v; g.save.mark(); g.applySettings(); g.audio.ui('click');
+          // picking a quality by hand means the player has made the call: stop
+          // the frame-time governor from overriding it
+          if (key === 'quality') g.perfLocked = true;
+          this.refreshSettings();
+        },
       }, l))));
 
     const slider = (label, desc, key, min = 0, max = 1, step = 0.05) => {
@@ -9230,7 +9301,13 @@ addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefau
 // ---------------------------------------------------------------------------
 // dev / capture hooks
 const frameLimit = parseInt(qs.get('frames') || '0', 10);
-if (qs.get('quality')) { game.save.s.quality = qs.get('quality'); game.applySettings(); }
+if (qs.get('quality')) {
+  // an explicit quality is a fixed condition for a test or a capture, so the
+  // adaptive governor must not move it
+  game.save.s.quality = qs.get('quality');
+  game.perfLocked = true;
+  game.applySettings();
+}
 let frames = 0;
 
 // ?auto=1 hands the controls to the same rider that runs behind the menus, so
