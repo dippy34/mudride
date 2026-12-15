@@ -1,49 +1,38 @@
-import * as THREE from 'three';
-import { Gfx, QUALITY } from './render/gfx';
-import { WorldGfx } from './render/worldGfx';
-import { levelById, LEVELS } from './sim/levels';
-import { buildWorldSync } from './sim/world';
+// Entry point: start the game on the page's canvas.
+import { DebugOpts, Game } from './game/game';
+import { RunMode } from './sim/session';
 
-const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;display:block';
-document.body.style.margin = '0';
-const gfx = new Gfx(canvas, QUALITY[(params.get('q') as 'low') ?? 'high'] ?? QUALITY.high);
-gfx.autoScale = false;
-const level = levelById(params.get('level') ?? 'pinecrest') ?? LEVELS[0];
-const world = buildWorldSync(level);
-const gen = WorldGfx.build(gfx, world);
-let wg: WorldGfx;
-for (;;) {
-  const r = gen.next();
-  if (r.done) {
-    wg = r.value;
-    break;
+const params = new URLSearchParams(location.search);
+
+// Optional URL switches for testing: ?level=amber&mode=freeride&bot=1&ff=20&q=high&noscale=1
+const debug: DebugOpts = {};
+if (params.has('level')) debug.level = params.get('level') as string;
+if (params.has('mode')) debug.mode = params.get('mode') as RunMode;
+if (params.has('bot')) debug.bot = params.get('bot') !== '0';
+if (params.has('ff')) debug.ff = parseFloat(params.get('ff') as string) || 0;
+if (params.has('noscale')) debug.noscale = true;
+if (params.has('q')) debug.quality = params.get('q') as string;
+if (params.has('screen')) debug.screen = params.get('screen') as string;
+if (params.has('bike')) debug.bike = params.get('bike') as string;
+if (params.has('trick')) debug.trick = parseInt(params.get('trick') as string, 10) || 0;
+
+function fail(message: string): void {
+  const ui = document.getElementById('ui');
+  if (ui) {
+    ui.innerHTML = `<div style="position:absolute;inset:0;display:grid;place-items:center;padding:2em;text-align:center;font:600 18px system-ui;color:#f6f3ea;background:#0b0d10;pointer-events:auto"><div><div style="font-size:42px;font-weight:800;font-style:italic;margin-bottom:.4em">LOAMLINE</div>${message}</div></div>`;
   }
 }
-const trail = world.trail;
-const s = parseFloat(params.get('s') ?? '60');
-const up = parseFloat(params.get('up') ?? '2.2');
-const back = parseFloat(params.get('back') ?? '6');
-const p = { x: 0, y: 0, z: 0 };
-const q = { x: 0, y: 0, z: 0 };
-trail.pointAt(s - back, 0, p);
-trail.pointAt(s + 14, 0, q);
-gfx.camera.position.set(p.x, world.terrain.heightAt(p.x, p.z) + up, p.z);
-gfx.camera.lookAt(new THREE.Vector3(q.x, world.terrain.heightAt(q.x, q.z) + 0.8, q.z));
-gfx.shadowFocus.set(q.x, q.y, q.z);
-function resize(): void {
-  gfx.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+
+try {
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) {
+    fail('This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration turned on.');
+  } else {
+    const game = new Game(canvas, debug);
+    (window as unknown as { __game: Game }).__game = game;
+  }
+} catch (err) {
+  console.error(err);
+  fail('Something went wrong while starting the renderer. Reloading the page usually fixes it.');
 }
-window.addEventListener('resize', resize);
-resize();
-let frames = 0;
-function frame(t: number): void {
-  wg.update(1 / 60);
-  gfx.render(t / 1000, 16);
-  frames++;
-  (window as unknown as { __frames: number }).__frames = frames;
-  (window as unknown as { __info: unknown }).__info = { nodes: wg.terrain.nodeCount, calls: gfx.renderer.info.render.calls, tris: gfx.renderer.info.render.triangles };
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);

@@ -4,6 +4,8 @@ import { World } from '../sim/world';
 import { Forest } from './forest';
 import { Gfx } from './gfx';
 import { Grass } from './grass';
+import { Weather } from './particles';
+import { Props } from './props';
 import { Rocks, Water } from './scenery';
 import { Sky } from './sky';
 import { TerrainGfx, buildTerrainTextures } from './terrainGfx';
@@ -16,6 +18,11 @@ export class WorldGfx {
   grass!: Grass;
   rocks!: Rocks;
   water!: Water;
+  props!: Props;
+  weather!: Weather;
+  sun!: THREE.DirectionalLight;
+  /** Scale that makes image-based ambient light match the shader ambient. */
+  envIntensity = 1;
 
   private constructor(readonly gfx: Gfx, readonly world: World) {}
 
@@ -59,6 +66,22 @@ export class WorldGfx {
     w.root.add(w.grass.group, w.rocks.group);
     if (w.water.mesh) w.root.add(w.water.mesh);
     yield 0.85;
+    w.props = new Props(gfx, world);
+    w.root.add(w.props.group);
+    w.weather = new Weather(gfx, env, w.terrain.heightUniforms);
+    if (w.weather.mesh) w.root.add(w.weather.mesh);
+    yield 0.92;
+    // Built-in (PBR) materials are lit by a real light that mirrors the shader sun. Their BRDF divides
+    // by pi where the custom shaders do not, hence the factor.
+    const g = gfx.globals;
+    w.sun = new THREE.DirectionalLight(0xffffff, 1);
+    w.sun.color.copy(g.uSunColor.value).multiplyScalar(Math.PI);
+    w.sun.position.copy(g.uSunDir.value).multiplyScalar(100);
+    w.root.add(w.sun);
+    const lum = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const skyAvg = 0.55 * lum(g.uSkyZenith.value) + 0.45 * lum(g.uSkyHorizon.value);
+    w.envIntensity = Math.min(2.5, Math.max(0.2, lum(g.uAmbSky.value) / Math.max(skyAvg, 1e-3)));
+    gfx.scene.environmentIntensity = w.envIntensity;
     gfx.scene.add(w.root);
     yield 1;
     return w;
@@ -79,5 +102,9 @@ export class WorldGfx {
     this.grass.dispose();
     this.rocks.dispose();
     this.water.dispose();
+    this.props.dispose();
+    this.weather.dispose();
+    this.sky.dispose();
+    this.gfx.scene.environment = null;
   }
 }

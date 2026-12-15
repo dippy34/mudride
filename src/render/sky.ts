@@ -125,12 +125,12 @@ export class Sky {
     const el = env.sunElevation * DEG;
     const az = env.sunAzimuth * DEG;
     g.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
-    g.uSunColor.value.copy(linearColor(env.sunColor, env.sunIntensity));
+    g.uSunColor.value.copy(linearColor(env.sunColor, env.sunIntensity * 0.9));
     const skyGain = env.night ? 1 : 1.2;
     g.uSkyZenith.value.copy(linearColor(env.skyZenith, skyGain));
     g.uSkyHorizon.value.copy(linearColor(env.skyHorizon, skyGain));
     g.uSkyGlow.value.copy(linearColor(env.skyGlow, env.night ? 0.25 : 1.0));
-    g.uAmbSky.value.copy(linearColor(env.ambient, env.ambientIntensity * 0.5));
+    g.uAmbSky.value.copy(linearColor(env.ambient, env.ambientIntensity * 1.35));
     const ground = linearColor(env.forestFloor).lerp(linearColor(env.grass), 0.5);
     const bounce = env.sunIntensity * Math.max(0.12, Math.sin(el)) * 0.5 + env.ambientIntensity * 0.12;
     g.uAmbGround.value.copy(ground).multiplyScalar(bounce).lerp(g.uAmbSky.value, 0.18);
@@ -154,6 +154,14 @@ export class Sky {
     this.envRT?.dispose();
     this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
     scene.environment = this.envRT.texture;
+  }
+
+  dispose(): void {
+    this.envRT?.dispose();
+    this.pmrem?.dispose();
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+    this.envMaterial.dispose();
   }
 
   update(camera: THREE.Camera): void {

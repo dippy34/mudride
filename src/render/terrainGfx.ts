@@ -415,7 +415,7 @@ void main() {
 
   float ndl = max(dot(N, uSunDir), 0.0);
   float vis = sunShadow(wp, N0, canopyShade) * terrShade;
-  vec3 amb = hemiAmbient(N) * ao * mix(1.0, 0.7, canopy * 0.7) * mix(1.0, 0.75, canopyPaint);
+  vec3 amb = hemiAmbient(N) * ao * mix(1.0, 0.8, canopy * 0.7) * mix(1.0, 0.75, canopyPaint);
   vec3 col = albedo * (uSunColor * ndl * vis + amb);
   // Grass glows a little when the sun is behind it.
   float back = pow(max(dot(V, -uSunDir), 0.0), 3.0);
