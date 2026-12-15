@@ -10,6 +10,7 @@ export class Emitter<Events extends Record<string, unknown>> {
     const list = this.handlers[name];
     if (list) this.handlers[name] = list.filter((h) => h !== fn);
   }
+  clear() { this.handlers = {}; }
   emit<K extends keyof Events>(name: K, payload: Events[K]) {
     const list = this.handlers[name];
     if (list) for (const h of list.slice()) h(payload);

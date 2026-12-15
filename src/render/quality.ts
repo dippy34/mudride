@@ -28,20 +28,20 @@ export function qualityPreset(id: QualityId): QualityPreset {
     case 'medium':
       return {
         label: 'Medium', pixelRatio: Math.min(dpr, 1.25), shadowSize: 2048, shadows: true, texSize: 1024, lodFactor: 2.5,
-        veg: { treeDist: 650, lod0: 45, lod1: 160, shrubDist: 85, rockDist: 200, shadows: true, grassN: 150, grassSpacing: 0.42 },
+        veg: { treeDist: 650, lod0: 45, lod1: 160, shrubDist: 85, rockDist: 200, shadows: true, grassN: 130, grassSpacing: 0.42 },
         post: { ao: 1, bloom: true, smaa: true, msaa: 0, speedBlur: true }, precipMul: 0.7,
       };
     case 'ultra':
       return {
         label: 'Ultra', pixelRatio: Math.min(dpr, 2), shadowSize: 4096, shadows: true, texSize: 2048, lodFactor: 3.6,
-        veg: { treeDist: 1500, lod0: 90, lod1: 320, shrubDist: 170, rockDist: 420, shadows: true, grassN: 280, grassSpacing: 0.3 },
+        veg: { treeDist: 1500, lod0: 90, lod1: 320, shrubDist: 170, rockDist: 420, shadows: true, grassN: 240, grassSpacing: 0.3 },
         post: { ao: 3, bloom: true, smaa: true, msaa: 0, speedBlur: true }, precipMul: 1,
       };
     case 'high':
     default:
       return {
         label: 'High', pixelRatio: Math.min(dpr, 1.5), shadowSize: 4096, shadows: true, texSize: 1024, lodFactor: 3.0,
-        veg: { treeDist: 1000, lod0: 65, lod1: 230, shrubDist: 120, rockDist: 300, shadows: true, grassN: 210, grassSpacing: 0.35 },
+        veg: { treeDist: 1000, lod0: 65, lod1: 230, shrubDist: 120, rockDist: 300, shadows: true, grassN: 180, grassSpacing: 0.36 },
         post: { ao: 2, bloom: true, smaa: true, msaa: 0, speedBlur: true }, precipMul: 1,
       };
   }

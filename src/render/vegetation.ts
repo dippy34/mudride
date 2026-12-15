@@ -1,5 +1,6 @@
 // Instanced trees / shrubs / rocks with distance LODs and wind, plus a GPU-placed grass field.
 import {
+  Quaternion,
   BufferAttribute, BufferGeometry, Color, Frustum, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh,
   MeshStandardMaterial, Sphere, Vector3, DynamicDrawUsage, DoubleSide, type PerspectiveCamera, type Scene, type Texture,
 } from 'three';
@@ -38,8 +39,6 @@ vec3 transformed = vec3(position);
 `;
 const FOLIAGE_FRAG_PARS = /* glsl */ `
 varying float vLeaf;
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
 uniform float uSunInt;
 `;
 const FOLIAGE_LIGHT = /* glsl */ `
@@ -53,7 +52,8 @@ const FOLIAGE_LIGHT = /* glsl */ `
 `;
 
 export function foliageMaterial(extra: Partial<{ roughness: number; side: number }> = {}) {
-  const m = new MeshStandardMaterial({ vertexColors: true, roughness: extra.roughness ?? 0.85, metalness: 0, side: (extra.side as never) ?? undefined });
+  const m = new MeshStandardMaterial({ vertexColors: true, roughness: extra.roughness ?? 0.85, metalness: 0 });
+  if (extra.side !== undefined) m.side = extra.side as never;
   addPatch(m, {
     key: 'foliage',
     apply: (sh) => {
@@ -83,15 +83,14 @@ class InstanceGroup {
     this.pos = new Float32Array(this.n * 4);
     this.mats = new Float32Array(this.n * 16);
     this.cols = new Float32Array(this.n * 3);
-    const m = new Matrix4(), q = { x: 0, y: 0, z: 0, w: 1 };
+    const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), pv = new Vector3(), sv = new Vector3();
     const rng = new Rng(this.n * 7 + 3);
     const c = new Color();
     for (let i = 0; i < this.n; i++) {
       const x = data[i * 6], y = data[i * 6 + 1], z = data[i * 6 + 2], s = data[i * 6 + 3] * scaleMul, yaw = data[i * 6 + 4];
-      const half = yaw / 2;
-      q.y = Math.sin(half); q.w = Math.cos(half);
+      q.setFromAxisAngle(up, yaw);
       const sy = s * (0.92 + rng.next() * 0.16);
-      m.compose(new Vector3(x, y, z), q as never, new Vector3(s, sy, s));
+      m.compose(pv.set(x, y, z), q, sv.set(s, sy, s));
       m.toArray(this.mats, i * 16);
       this.pos[i * 4] = x; this.pos[i * 4 + 1] = y + geoHeight * sy * 0.5; this.pos[i * 4 + 2] = z;
       this.pos[i * 4 + 3] = Math.max(geoHeight * sy * 0.6, geoRadius * s);
@@ -184,9 +183,9 @@ export class VegetationRenderer {
       const tpl = buildTree(kind, 1, biome);
       const n = countIn(kind);
       const ds = kind === 'palm' || kind === 'cactus';
-      const meshes = tpl.geos.map((g, L) => add(new InstancedMesh(g, ds && L > 0 ? leafMatDS : ds ? leafMatDS : leafMat, maxVis(n, L === 0 ? 0.12 : L === 1 ? 0.35 : 0.9)), L === 0));
+      const meshes = tpl.geos.map((g, L) => add(new InstancedMesh(g, ds ? leafMatDS : leafMat, maxVis(n, L === 0 ? 0.12 : L === 1 ? 0.35 : 0.9)), L <= 1));
       const varC = kind === 'birch' || kind === 'oak' ? 0.12 : 0.08;
-      this.groups.push(new InstanceGroup(data, tpl.height, tpl.radius, { meshes, dist: [q.lod0, q.lod1, q.treeDist], shadowLod: 0 }, (_i, rng, c) => {
+      this.groups.push(new InstanceGroup(data, tpl.height, tpl.radius, { meshes, dist: [q.lod0, q.lod1, q.treeDist], shadowLod: 1 }, (_i, rng, c) => {
         const h = rng.range(-varC, varC);
         c.setRGB(1 + h * 0.6, 1 + h * 0.2 + rng.range(-0.05, 0.05), 1 - h * 0.5).multiplyScalar(rng.range(0.85, 1.12));
       }));
@@ -219,6 +218,7 @@ export class VegetationRenderer {
   }
 
   update(camera: PerspectiveCamera, force = false) {
+    camera.updateMatrixWorld();
     camera.getWorldDirection(this.dir);
     if (!force && this.last.distanceToSquared(camera.position) < 4 && this.dir.dot(this.lastDir) > 0.995) return;
     this.last.copy(camera.position);
@@ -242,28 +242,31 @@ function clumpGeometry(blades: number, seed: number): InstancedBufferGeometry {
   const SEG = 3;
   for (let b = 0; b < blades; b++) {
     const ang = rng.range(0, Math.PI);
-    const ox = rng.range(-0.18, 0.18), oz = rng.range(-0.18, 0.18);
-    const h = rng.range(0.55, 1.0);
-    const w = rng.range(0.035, 0.06);
-    const lean = rng.range(0.1, 0.45);
-    const leanDir = rng.range(0, Math.PI * 2);
+    const rr = Math.sqrt(rng.next()) * 0.22, ra = rng.range(0, Math.PI * 2);
+    const ox = Math.cos(ra) * rr, oz = Math.sin(ra) * rr;
+    const h = rng.range(0.5, 1.0) * (1 - rr * 1.2);
+    const w = rng.range(0.012, 0.022);
+    const lean = rng.range(0.15, 0.55);
+    const leanDir = ra + rng.range(-0.6, 0.6);
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const rnd = rng.next();
     const base = pos.length / 3;
     for (let s = 0; s <= SEG; s++) {
       const t = s / SEG;
-      const ww = w * (1 - t * 0.85);
+      const ww = w * (1 - t * 0.8);
       const bend = lean * t * t;
       const cx = ox + Math.cos(leanDir) * bend * h, cz = oz + Math.sin(leanDir) * bend * h;
-      const y = h * t * (1 - bend * 0.25);
+      const y = h * t * (1 - bend * 0.3);
+      // normals lean outward from the clump centre so clumps read as rounded tufts
+      const nx = ox * 2.5 + Math.cos(leanDir) * 0.4, nz = oz * 2.5 + Math.sin(leanDir) * 0.4;
       if (s < SEG) {
         pos.push(cx - ca * ww, y, cz - sa * ww, cx + ca * ww, y, cz + sa * ww);
         info.push(t, rnd, t, rnd);
-        nrm.push(-sa, 0.6, ca, -sa, 0.6, ca);
+        nrm.push(nx, 1, nz, nx, 1, nz);
       } else {
         pos.push(cx, y, cz);
         info.push(1, rnd);
-        nrm.push(-sa, 0.6, ca);
+        nrm.push(nx, 1, nz);
       }
     }
     for (let s = 0; s < SEG - 1; s++) {
@@ -292,7 +295,7 @@ export class GrassField {
   constructor(private world: World, scene: Scene, terrain: TerrainRenderer, macro: Texture, n: number, spacing: number) {
     const g = world.biome.grass!;
     this.n = n; this.spacing = spacing;
-    const geo = clumpGeometry(world.biome.id === 'highland' ? 7 : 5, 17);
+    const geo = clumpGeometry(world.biome.id === 'highland' ? 16 : 12, 17);
     geo.instanceCount = n * n;
     const hf = world.hf;
     const v4 = (a: number[]) => ({ value: { x: a[0], y: a[1], z: a[2], w: a[3], isVector4: true } });
@@ -360,12 +363,12 @@ float gh = uGrassH * (0.45 + 0.9 * patchy) * (1.0 - mk.a * 0.55) * (0.7 + rnd * 
 float ty = hAt(wxz);
 if (ty < uWaterLevel + 0.05) gh = 0.0;
 float hgt = aInfo.x;
-vec3 objectNormal = normalize(mix(vec3(normal.x, normal.y, normal.z), vec3(0.0, 1.0, 0.0), 0.55));
+float ca = cos(rnd * 6.2831), sa = sin(rnd * 6.2831);
+vec3 objectNormal = normalize(vec3(normal.x * ca - normal.z * sa, normal.y, normal.x * sa + normal.z * ca));
 `);
         sh.vertexShader = inject(sh.vertexShader, '#include <begin_vertex>', `
-float ca = cos(rnd * 6.2831), sa = sin(rnd * 6.2831);
 vec3 lp = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca);
-lp.y *= gh; lp.xz *= (0.6 + gh * 1.2);
+lp.y *= gh; lp.xz *= (0.75 + gh * 0.6);
 // wind and bike push
 float ph = dot(wxz, vec2(0.37, 0.23));
 float gust = 0.5 + 0.5 * sin(uTime * 0.6 + wxz.x * 0.05 + wxz.y * 0.03);
@@ -380,7 +383,7 @@ lp.y *= 1.0 - pushK * 0.5;
 vec3 transformed = vec3(wxz.x + lp.x, ty + lp.y - 0.02, wxz.y + lp.z);
 float dry = clamp(mac.r * 1.3 - 0.4 + mac2.b * 0.3, 0.0, 1.0);
 vec3 tip = mix(uTipC, uDry, dry * 0.75);
-vec3 bc = mix(uBase * 0.55, tip, smoothstep(0.0, 1.0, hgt));
+vec3 bc = mix(uBase * 0.78, tip, smoothstep(0.0, 1.0, hgt));
 float fl = step(1.0 - uFlowerP, fract(rnd * 17.31)) * smoothstep(0.75, 1.0, hgt);
 bc = mix(bc, mix(uFlowerA, uFlowerB, step(0.5, fract(rnd * 91.7))) * 1.2, fl);
 vGrassCol = bc * (0.85 + 0.3 * mac2.r);
@@ -388,6 +391,7 @@ vLeaf = 1.0;
 `);
         sh.fragmentShader = inject(sh.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vGrassCol;\n' + FOLIAGE_FRAG_PARS);
         sh.fragmentShader = inject(sh.fragmentShader, '#include <color_fragment>', 'diffuseColor.rgb *= vGrassCol;');
+        sh.fragmentShader = inject(sh.fragmentShader, '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
         sh.fragmentShader = inject(sh.fragmentShader, '#include <lights_fragment_end>', FOLIAGE_LIGHT);
       },
     });

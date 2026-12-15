@@ -86,6 +86,7 @@ export class PostFX {
   private smaaPass: EffectPass | null = null;
   speed = 0;
   time = 0;
+  tone!: ToneMappingEffect;
 
   constructor(private renderer: WebGLRenderer, scene: Scene, private camera: PerspectiveCamera, q: PostQuality) {
     this.composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType, multisampling: q.ao ? 0 : q.msaa });
@@ -116,7 +117,8 @@ export class PostFX {
       this.bloom = new BloomEffect({ intensity: 0.4, luminanceThreshold: 0.9, luminanceSmoothing: 0.3, mipmapBlur: true, radius: 0.7 });
       effects.push(this.bloom);
     }
-    effects.push(this.exposure, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), this.grade);
+    this.tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
+    effects.push(this.exposure, this.tone, this.grade);
     this.vignette = new VignetteEffect({ offset: 0.3, darkness: 0.45, blendFunction: BlendFunction.NORMAL });
     effects.push(this.vignette);
     this.mainPass = new EffectPass(camera, ...effects);
@@ -130,7 +132,8 @@ export class PostFX {
   setWeatherLook(exposure: number, bloom: number, night: boolean) {
     this.exposure.exposure = exposure;
     if (this.bloom) this.bloom.intensity = bloom;
-    this.grade.u('saturation').value = night ? 0.92 : 1.1;
+    this.grade.u('saturation').value = night ? 0.95 : 1.04;
+    this.grade.u('contrast').value = night ? 1.02 : 1.05;
     this.grade.u('lift').value = night ? [0.005, 0.008, 0.02] : [0.0, 0.0, 0.004];
   }
 
@@ -147,6 +150,10 @@ export class PostFX {
   setSize(w: number, h: number) {
     this.composer.setSize(w, h, false);
     this.aoPass?.setSize(w, h);
+  }
+
+  setToneMapping(m: 'agx' | 'neutral' | 'aces') {
+    this.tone.mode = m === 'agx' ? ToneMappingMode.AGX : m === 'aces' ? ToneMappingMode.ACES_FILMIC : ToneMappingMode.NEUTRAL;
   }
 
   setFlash(v: number) { this.grade.u('flash').value = v; }

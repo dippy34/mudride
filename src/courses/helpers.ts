@@ -103,3 +103,41 @@ export function trailLength(def: TrailDef) {
 }
 
 export const lerpC = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1);
+
+/** Distance-to-path field on a coarse grid (continuous, bilinear). Used to shape terrain around a planned trail. */
+export class PathField {
+  private d: Float32Array;
+  private nx: number;
+  private nz: number;
+  constructor(paths: number[][][], private x0: number, private z0: number, x1: number, z1: number, private cell = 4) {
+    this.nx = Math.ceil((x1 - x0) / cell) + 1;
+    this.nz = Math.ceil((z1 - z0) / cell) + 1;
+    this.d = new Float32Array(this.nx * this.nz);
+    const segs: number[] = [];
+    for (const pts of paths) for (let i = 0; i < pts.length - 1; i++) segs.push(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
+      const x = x0 + i * cell, z = z0 + j * cell;
+      let best = 1e9;
+      for (let k = 0; k < segs.length; k += 4) {
+        const ax = segs[k], az = segs[k + 1], bx = segs[k + 2], bz = segs[k + 3];
+        const ex = bx - ax, ez = bz - az;
+        const t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+        const dx = x - ax - ex * t, dz = z - az - ez * t;
+        const dd = dx * dx + dz * dz;
+        if (dd < best) best = dd;
+      }
+      this.d[j * this.nx + i] = Math.sqrt(best);
+    }
+  }
+  dist(x: number, z: number) {
+    const gx = clamp((x - this.x0) / this.cell, 0, this.nx - 1.001), gz = clamp((z - this.z0) / this.cell, 0, this.nz - 1.001);
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
+    const k = j * this.nx + i, d = this.d;
+    const a = d[k] + (d[k + 1] - d[k]) * fx, b = d[k + this.nx] + (d[k + this.nx + 1] - d[k + this.nx]) * fx;
+    const out = a + (b - a) * fz;
+    // outside the grid keep growing so far terrain is not flattened
+    const ox = Math.max(0, this.x0 - x, x - (this.x0 + (this.nx - 1) * this.cell));
+    const oz = Math.max(0, this.z0 - z, z - (this.z0 + (this.nz - 1) * this.cell));
+    return out + Math.hypot(ox, oz);
+  }
+}

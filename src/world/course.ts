@@ -73,10 +73,12 @@ export interface CourseDef {
   tasks?: TaskDef[];
   collectibles?: { trail?: string; s?: number; d?: number; x?: number; z?: number; y?: number; h?: number }[];
   lessons?: LessonDef[];
-  music?: 'chill' | 'drive' | 'desert' | 'night' | 'epic';
+  music?: 'chill' | 'drive' | 'desert' | 'night' | 'epic' | 'menu';
   reward?: number;
   treeScale?: number;
   forest?: (x: number, z: number, n: Noise) => number; // optional custom forest mask (0..1)
   sunAzimuth?: number; // degrees, overrides weather default
   accent?: number; // UI accent colour
+  /** Stars needed to unlock. */
+  unlock?: number;
 }

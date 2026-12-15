@@ -103,6 +103,7 @@ export class WorldView {
 
   update(dt: number, camera: PerspectiveCamera, focus: Vector3, bikePos?: Vector3) {
     this.t += dt;
+    camera.updateMatrixWorld();
     this.atmos.update(dt, camera, focus);
     this.terrain.update(camera, focus);
     this.veg.update(camera);

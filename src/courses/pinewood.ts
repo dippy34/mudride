@@ -1,5 +1,5 @@
 import type { CourseDef } from '../world/course';
-import { layout, snake, coinsAlong } from './helpers';
+import { layout, snake, coinsAlong, PathField } from './helpers';
 import { smoothstep } from '../core/math';
 
 const pts = snake({ from: [0, -30], to: [10, 780], turns: 7.5, amp: 42, seed: 11, jitter: 12 });
@@ -17,6 +17,7 @@ const features = layout(pts, [
   { f: 'drop', h: 1.6, name: 'last-drop' },
   { f: 'jump', h: 1.6, lip: 30, speed: 34, name: 'finale' },
 ], { start: 40, end: 30, kmax: 1 / 38 });
+let field: PathField | null = null;
 
 export const pinewood: CourseDef = {
   id: 'pinewood', name: 'Pinewood Flow', subtitle: 'Alpine flow trail',
@@ -24,12 +25,15 @@ export const pinewood: CourseDef = {
   difficulty: 'easy', kind: 'race', biome: 'alpine', weather: 'clear', weathers: ['clear', 'golden', 'morning', 'overcast', 'rain', 'dusk'],
   seed: 1201, bounds: [-230, -70, 240, 830],
   terrain: (x, z, n) => {
-    const base = -z * 0.09;
-    const hills = n.fbm(x * 0.0035, z * 0.0035, 4) * 34;
-    const detail = n.fbm(x * 0.018 + 10, z * 0.018, 3) * 3.2;
-    const walls = Math.pow(Math.abs(x - 5) / 230, 2) * 55;
-    const top = smoothstep(-20, -70, z) * 18;
-    return base + hills + detail + walls + top;
+    field ??= new PathField([pts], -240, -80, 250, 840, 4);
+    const d = field.dist(x, z);
+    const away = smoothstep(14, 140, d);
+    const base = -z * 0.1 + x * 0.025;
+    const swell = n.fbm(x * 0.006, z * 0.006, 3) * (3.5 + 30 * away);
+    const ridge = n.ridged(x * 0.004 + 3, z * 0.004, 4) * 26 * away;
+    const detail = n.fbm(x * 0.03 + 10, z * 0.03, 3) * (0.8 + 2.5 * away);
+    const top = smoothstep(-20, -80, z) * 20;
+    return base + swell + ridge + detail + top + away * 6;
   },
   far: { height: 520, snow: 380, rugged: 1.2 },
   trails: [{ id: 'main', points: pts, width: 2.8, autoBerms: 1, smooth: 7, maxClimb: 0.025, features }],
@@ -45,7 +49,7 @@ export const pinewood: CourseDef = {
   spawn: { trail: 'main', s: 3 },
   finish: { trail: 'main', s: -12 },
   checkpoints: [],
-  medals: { gold: 68, silver: 78, bronze: 92 },
+  medals: { gold: 100, silver: 118, bronze: 140 },
   tasks: [
     { id: 'finish', label: 'Reach the finish', kind: 'time', value: 999 },
     { id: 'pp', label: 'Perfect pop off a lip', kind: 'perfectPop' },

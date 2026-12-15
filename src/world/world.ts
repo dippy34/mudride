@@ -95,7 +95,7 @@ export class World {
   /** Place relative to a trail position. */
   place(ref: { trail?: string; s: number; d?: number }): Placed {
     const t = this.trail(ref.trail);
-    const s = clamp(ref.s, 0, t.length);
+    const s = clamp(ref.s < 0 ? t.length + ref.s : ref.s, 0, t.length);
     const p = t.pointAt(s);
     const dir = t.dirAt(s);
     const d = ref.d ?? 0;
@@ -329,7 +329,7 @@ export async function buildWorld(def: CourseDef, progress: (p: number, label: st
     const rug = far.rugged ?? 1;
     w.farHeight = (x: number, z: number) => {
       const dist = Math.hypot(x - cx, z - cz);
-      const t = smoothstep(rad * 0.9, rad * 1.6 + (far.distance ?? 0), dist);
+      const t = smoothstep(rad * 1.05 + 120, rad * 1.3 + 1500 + (far.distance ?? 0), dist);
       const m = fn.ridged(x * 0.0009 * rug, z * 0.0009 * rug, 5) * far.height + fn.fbm(x * 0.0025, z * 0.0025, 4) * far.height * 0.15;
       return m * t;
     };
@@ -587,7 +587,10 @@ function resolveProp(w: World, p: PropDef) {
     return;
   }
   if (p.type === 'flags' || p.type === 'tape' || p.type === 'crowd') {
-    w.props.push({ def: p, x: 0, y: 0, z: 0, yaw: 0 });
+    const t = w.trail((p as { trail?: string }).trail);
+    const r = (v: number) => clamp(v < 0 ? t.length + v : v, 0, t.length);
+    const q = { ...p, from: r(p.from), to: r(p.to) } as PropDef;
+    w.props.push({ def: q, x: 0, y: 0, z: 0, yaw: 0 });
     return;
   }
   const q = p as { x: number; z: number; yaw?: number };

@@ -407,12 +407,12 @@ export function buildFarTerrain(world: World, scene: Scene): Mesh {
     const xs: number[] = [];
     let x = a0, step = inner;
     const left: number[] = [];
-    while (x > a0 - R) { x -= step; step = Math.min(step * 1.12, 700); left.push(x); }
+    while (x > a0 - R) { x -= step; step = Math.min(step * 1.1, 260); left.push(x); }
     xs.push(...left.reverse());
     for (let t = a0; t < a1; t += inner) xs.push(t);
     xs.push(a1);
     x = a1; step = inner;
-    while (x < a1 + R) { x += step; step = Math.min(step * 1.12, 700); xs.push(x); }
+    while (x < a1 + R) { x += step; step = Math.min(step * 1.1, 260); xs.push(x); }
     return xs;
   };
   const xs = axis(hf.x0, hf.x1), zs = axis(hf.z0, hf.z1);
@@ -473,7 +473,51 @@ export function buildFarTerrain(world: World, scene: Scene): Mesh {
     col[k * 3] = tmp.r; col[k * 3 + 1] = tmp.g; col[k * 3 + 2] = tmp.b;
   }
   geo.setAttribute('color', new BufferAttribute(col, 3));
-  const mat = withAtmosphere(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  const fu = {
+    uSnowLine: { value: snowLine },
+    uRockC: { value: cRock.clone() },
+    uSnowC: { value: cSnow.clone() },
+    uRockSlope: { value: b.rockSlope },
+    uForestC: { value: cForest.clone() },
+  };
+  addPatch(mat, {
+    key: 'farTerrain',
+    apply: (sh) => {
+      Object.assign(sh.uniforms, fu);
+      sh.vertexShader = 'varying vec3 vFarW;\nvarying vec3 vFarN;\n' + sh.vertexShader;
+      sh.vertexShader = inject(sh.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\n vFarW = (modelMatrix * vec4(position, 1.0)).xyz; vFarN = normal;');
+      sh.fragmentShader = `varying vec3 vFarW;\nvarying vec3 vFarN;\nuniform float uSnowLine; uniform vec3 uRockC; uniform vec3 uSnowC; uniform float uRockSlope; uniform vec3 uForestC;\n${NOISE_GLSL}\n` + sh.fragmentShader;
+      sh.fragmentShader = inject(sh.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
+  float fd = length(vFarW - cameraPosition);
+  float fine = 1.0 - smoothstep(1500.0, 6000.0, fd);
+  vec3 fN = normalize(vFarN);
+  float fn = fbm2(vFarW.xz * 0.0035, 4);
+  float fs = 1.0 - fN.y;
+  float strata = gnoise(vec2(vFarW.y * 0.045 + fn * 3.0, dot(vFarW.xz, vec2(0.0021, 0.0017)))) * 0.5 + 0.5;
+  float rockM = smoothstep(0.16, 0.34, fs + fn * 0.12);
+  vec3 rc = uRockC * (0.62 + 0.5 * strata) * (0.9 + 0.2 * fbm2(vFarW.xz * 0.02, 2) * fine);
+  vec3 fc = diffuseColor.rgb;
+  float isForest = smoothstep(0.08, 0.02, distance(fc, uForestC));
+  fc *= 1.0 + (gnoise(vFarW.xz * 0.11) * 0.22 + gnoise(vFarW.xz * 0.031) * 0.18) * fine * (0.4 + isForest);
+  fc = mix(fc, rc, rockM);
+  float snowM = smoothstep(uSnowLine - 30.0, uSnowLine + 50.0, vFarW.y + fn * 90.0) * (1.0 - smoothstep(0.42, 0.62, fs + fn * 0.1));
+  fc = mix(fc, uSnowC * (0.92 + 0.08 * strata), snowM);
+  diffuseColor.rgb = fc;`);
+      sh.fragmentShader = inject(sh.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    float e = 6.0;
+    vec2 q = vFarW.xz * 0.012;
+    float h0 = fbm2(q, 4);
+    float hx = fbm2(q + vec2(e * 0.012, 0.0), 4);
+    float hz = fbm2(q + vec2(0.0, e * 0.012), 4);
+    float amp = 7.0 * fine;
+    vec3 wn = normalize(vFarN + vec3(-(hx - h0) / e * amp, 0.0, -(hz - h0) / e * amp));
+    normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+  }`);
+    },
+  });
+  withAtmosphere(mat);
   const mesh = new Mesh(geo, mat);
   mesh.receiveShadow = false;
   mesh.castShadow = false;
