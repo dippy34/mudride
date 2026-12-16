@@ -894,6 +894,8 @@ ${
     if (!on) {
       this.hint(null);
       this.intro(null);
+      // A held countdown digit must not be waiting when the HUD comes back.
+      this.clearFlash();
     }
   }
 
