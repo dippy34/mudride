@@ -135,13 +135,21 @@ Useful URL parameters while developing: `level=<id>`, `mode=freeride`, `bike=<id
 
 ## Honest status
 
-- It has been run and screenshotted only in headless Chromium with software rendering, at about one
-  frame per second. It has not been played on a real GPU, so real-world frame rates, and how it
-  feels in the hands, are untested. The handling was tuned against numbers and simulated riders,
-  not against a person holding a keyboard.
+- It has only ever been run in headless Chromium with software rendering, at around one frame per
+  second, and judged from still frames. Nobody has played it on a real GPU, so real frame rates,
+  and how it feels in the hands, are untested. The handling was tuned against numbers and simulated
+  riders, not against a person holding a keyboard.
+- What was checked in the real page: the menus by keyboard and by touch at phone size, that each
+  riding key does what the help screen says (pedal, brake, steer, load and pop, reset, views,
+  pause), an autopilot run through to the results screen and its replay, and stills of every trail
+  and every kind of feature.
 - The sound has never been listened to. `tools/audiocheck.cjs` measures it (loudness per scene,
   peaks, clipping, tonal balance) and the mix was balanced against those numbers, but nobody has
   judged whether it sounds good.
 - Difficulty, medal times and jump sizes are tuned against the autopilot and the simulated riders
-  above, not against people.
-- Gamepad and touch input are implemented but were only smoke-tested (layout and button wiring).
+  above, not against people. In that simulation a careful rider gets down every trail with a few
+  crashes at most, and one who never touches the jump button still finishes. A rider who never
+  brakes crashes several times a run on Cinder Mesa, Mossback Gully and Frostline, and Frostline's
+  gaps are hard on anyone who arrives slow.
+- Gamepad input is implemented but has not been tried on a real pad. Touch was tried only with
+  synthetic touches in a phone-sized window.

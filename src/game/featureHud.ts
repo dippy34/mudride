@@ -32,7 +32,7 @@ const GRADE_SUB: Record<LandGrade, string> = {
 };
 
 /** Came down past the landing ramp, on the flat. */
-const LONG_SUB = 'too fast in: you flew past the landing';
+const LONG_SUB = 'too fast: you flew past the landing';
 
 function sizeText(f: Feature): string {
   if (f.kind === 'drop') return `${Math.max(1, Math.round((f.height ?? 1) * 10) / 10)} m`;
