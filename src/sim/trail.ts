@@ -264,7 +264,7 @@ function sectionParams(type: SectionType, d: number, soft = 0): SectionParams {
     case 'chute':
       return { grade: 0.27 + 0.03 * d, thetaMin: 0, thetaMax: 40 * DEG, straightMin: 0, straightMax: 0, rMin: 16, rMax: 22, lenMin: 34, lenMax: 58, berm: 0.5, hold: true };
     case 'switchbacks':
-      return { grade: 0.08, thetaMin: 58 * DEG, thetaMax: 76 * DEG, straightMin: 12, straightMax: 26, rMin: 6, rMax: 7.5, lenMin: 70, lenMax: 115, berm: 1.15, hold: false };
+      return { grade: 0.08, thetaMin: 58 * DEG, thetaMax: 76 * DEG, straightMin: 12, straightMax: 26, rMin: 6, rMax: 7.5, lenMin: 50, lenMax: 85, berm: 1.15, hold: false };
     case 'traverse':
       return { grade: 0.045, thetaMin: 0, thetaMax: 78 * DEG, straightMin: 0, straightMax: 0, rMin: 14, rMax: 20, lenMin: 55, lenMax: 90, berm: 0.8, hold: true };
     case 'start':
@@ -324,7 +324,7 @@ function routePath(hill: Hill, style: TrailStyle, rng: Rng): RawPath | null {
   /** The trail never points further than this away from straight down the mountain, so it cannot loop. */
   const HEAD_MAX = 98 * DEG;
   /** Distance (m) over which a steady section measures the fall of the ground it is aimed across. */
-  const AIM_AHEAD = 42;
+  const AIM_AHEAD = 60;
 
   let x = 0;
   let z = 0;
@@ -412,7 +412,7 @@ function routePath(hill: Hill, style: TrailStyle, rng: Rng): RawPath | null {
           // Bend gently to follow the hill, never more than a few degrees at a time.
           const want = headingFor(x, z, grade, p);
           if ((globalThis as any).__RDBG) console.log(`  s=${s.toFixed(0)} type=${type} side=${side} fallPsi=${(fallPsi / DEG).toFixed(0)} slope=${fallSlope.toFixed(2)} hold=${(hold / DEG).toFixed(0)} want=${(want / DEG).toFixed(0)} grade=${grade.toFixed(2)}`);
-          hold += clamp(want - hold, -8 * DEG, 8 * DEG);
+          hold += clamp(want - hold, -12 * DEG, 12 * DEG);
           holdCheck = s + 20;
         }
         target = hold;
@@ -469,8 +469,9 @@ function routePath(hill: Hill, style: TrailStyle, rng: Rng): RawPath | null {
     // The trail is built around its jump lines: the run opens with one, and the corners,
     // rocks and chutes in between never keep the rider from the next for long.
     if (sinceLine >= 1 && prevType !== 'start') w[1] *= 2.2;
-    // ...and the last thing before the finish is one more.
-    const last = zEnd - z < 70 || style.maxLength - 90 - s < 150;
+    // ...and the bottom of the run is all flow and air: the last thing before the finish is one more.
+    if (zEnd - z < 200) w[2] = w[3] = w[4] = w[5] = 0;
+    const last = zEnd - z < 110 || style.maxLength - 90 - s < 150;
     const type: SectionType = prevType === 'start' || ((sinceLine >= 2 || last) && w[1] > 0) ? 'jumps' : types[rng.weighted(w)];
     sinceLine = type === 'jumps' ? 0 : sinceLine + 1;
     const p = sectionParams(type, d, soft);

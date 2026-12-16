@@ -231,7 +231,7 @@ export const LEVELS: LevelDef[] = [
     seed: 3301,
     hill: { slopeTop: 0.3, slopeBottom: 0.13, slopeNoise: 0.35, descentLength: 800, undAmp: 21, undScale: 480, bowl: 1.4, mountainAmp: 380, mountainScale: 1100, baseAltitude: 1250, lakeDepth: 0 },
     terrain: { midAmp: 7, midScale: 120, smallAmp: 0.2, cragAmp: 9, cragAmount: 0.42, terraceStep: 7, terraceStrength: 0.8 },
-    style: { difficulty: 3, treadHalfWidth: 1.25, mix: { flow: 1.6, jumps: 3.4, tech: 2.4, chute: 1, switchbacks: 0.6, traverse: 0.8 }, jumpSize: 1.05, gap: [7, 12], drop: [1.5, 2.6], features: { table: 1, double: 0.2, drop: 0.9 }, roughness: 0.75, tread: Surface.Dirt, maxLength: 1900 },
+    style: { difficulty: 3, treadHalfWidth: 1.25, mix: { flow: 1.6, jumps: 3.4, tech: 2.4, chute: 1, switchbacks: 0, traverse: 0.8 }, jumpSize: 1.05, gap: [7, 12], drop: [1.5, 2.6], features: { table: 1, double: 0.2, drop: 0.9 }, roughness: 0.75, tread: Surface.Dirt, maxLength: 1900 },
     env: {
       ...alpineEnv,
       biome: 'desert',
@@ -291,7 +291,7 @@ export const LEVELS: LevelDef[] = [
     seed: 4409,
     hill: { slopeTop: 0.33, slopeBottom: 0.2, slopeNoise: 0.3, descentLength: 760, undAmp: 18, undScale: 430, bowl: 3.6, mountainAmp: 520, mountainScale: 1200, baseAltitude: 140, lakeDepth: 5 },
     terrain: { ...baseTerrain, midAmp: 7, midScale: 95, smallAmp: 0.28, cragAmount: 0.3 },
-    style: { difficulty: 4, treadHalfWidth: 1.2, mix: { flow: 2, jumps: 3, tech: 2.2, chute: 1.2, switchbacks: 1.2, traverse: 0.6 }, jumpSize: 1.05, gap: [6.5, 12], drop: [1.5, 2.5], features: { table: 1, double: 0.45, drop: 0.5 }, roughness: 0.8, tread: Surface.Mud, maxLength: 2000 },
+    style: { difficulty: 4, treadHalfWidth: 1.2, mix: { flow: 2, jumps: 3, tech: 2.2, chute: 1.2, switchbacks: 0.8, traverse: 0.6 }, jumpSize: 1.05, gap: [6.5, 12], drop: [1.5, 2.5], features: { table: 1, double: 0.45, drop: 0.5 }, roughness: 0.8, tread: Surface.Mud, maxLength: 2000 },
     env: {
       ...alpineEnv,
       biome: 'rainforest',

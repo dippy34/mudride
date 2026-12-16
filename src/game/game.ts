@@ -653,6 +653,8 @@ export class Game {
     this.ui.hudShow(true);
     this.ui.hudReadouts(false);
     this.ui.clearFlash();
+    this.ui.hint(null);
+    this.fhud.visible(false);
     this.ui.replayBar(true);
     this.audio.setIntensity(0.8);
     this.input.clearActions();

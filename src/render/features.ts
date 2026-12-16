@@ -400,7 +400,12 @@ export class FeatureDressing {
     });
 
     if (!wood.empty) {
-      const mat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0 }), g);
+      // A little warmth of its own keeps fresh timber from going grey under the blue light of tree shade.
+      const night = world.level.env.night;
+      const mat = patchMaterial(
+        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, metalness: 0, emissive: 0x8a5a2a, emissiveIntensity: night ? 0 : snowy ? 0.4 : 0.6 }),
+        g,
+      );
       const mesh = new THREE.Mesh(wood.build(), mat);
       mesh.frustumCulled = false;
       this.group.add(mesh);

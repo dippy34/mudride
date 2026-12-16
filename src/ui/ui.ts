@@ -303,7 +303,7 @@ export class UI {
 <div class="screen title shade-l" data-s="title">
   <div class="wallet"></div>
   <div class="logo h">Loam<i>line</i></div>
-  <div class="tagline">Downhill mountain biking on six hand-shaped mountains. Rail the berms, send the gaps, beat the clock.</div>
+  <div class="tagline">Freeride mountain biking on six mountains. Load the bike, pop the lip, land it clean, then do it with style.</div>
   <div class="menu">
     <button class="btn primary" data-act="go:levels" data-focus><span>Ride</span></button>
     <button class="btn" data-act="daily"><span>Daily line</span></button>

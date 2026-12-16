@@ -110,6 +110,8 @@ export class FeatureHud {
     this.pips.style.visibility = on ? '' : 'hidden';
     if (!on) {
       this.call.classList.remove('on');
+      this.pop.classList.remove('show');
+      this.popTimer = 0;
       this.shown = -1;
     }
   }
