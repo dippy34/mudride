@@ -3,6 +3,10 @@
 An original 3D downhill mountain bike game that runs in the browser. Drop into a trail, rail the
 berms, send the jumps, throw tricks and race the clock for medals.
 
+![A rider leaning through a berm in a pine forest](docs/pinecrest-flow.jpg)
+
+![Riding through autumn birches at golden hour](docs/amber-hollow.jpg)
+
 Everything is generated in code: the mountains, the trails, the trees, the bike and rider, the
 textures and all of the sound. There are no asset files to download, and the whole game builds to
 about 250 KB gzipped.
