@@ -331,24 +331,26 @@ export class UI {
   <header><h1 class="h">Settings</h1><div class="sub"></div><button class="btn small back" data-act="back"><span>Back</span></button></header>
   <div class="narrow panel scroll"></div>
 </div>`);
-      case 'help':
+      case 'help': {
+        const grid = (rows: [string, string][]): string => `<div class="help-grid">${rows.map(([x, y]) => `<div><span>${x}</span><span>${y}</span></div>`).join('')}</div>`;
+        const head = (t: string): string => `<div class="h help-h">${t}</div>`;
+        const keys = head('On the ground') + grid(HELP_KEYS) + head('In the air') + grid(HELP_AIR);
+        const pad = head('Gamepad') + grid(HELP_PAD);
+        const touch = head('Touch') + grid(HELP_TOUCH);
+        // Lead with the controls of the device in hand.
+        const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+        const sections = coarse ? touch + pad + keys : keys + pad + touch;
         return h(`
 <div class="screen page shade-full" data-s="help">
   <header><h1 class="h">How to ride</h1><div class="sub"></div><button class="btn small back" data-act="back" data-focus><span>Back</span></button></header>
   <div class="narrow panel scroll">
     <p class="help-lead">Roll in, squeeze the bike into the take-off, let go on the lip, and bring both wheels down together between the green flags. Everything else is style.</p>
-    <div class="h help-h">On the ground</div>
-    <div class="help-grid">${HELP_KEYS.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
-    <div class="h help-h">In the air</div>
-    <div class="help-grid">${HELP_AIR.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
-    <div class="h help-h">Gamepad</div>
-    <div class="help-grid">${HELP_PAD.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
-    <div class="h help-h">Touch</div>
-    <div class="help-grid">${HELP_TOUCH.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
-    <div class="h help-h">Trail wisdom</div>
+    ${sections}
+    ${head('Trail wisdom')}
     <ul class="tips">${TIPS.slice(0, 8).map((t) => `<li>${t}</li>`).join('')}</ul>
   </div>
 </div>`);
+      }
       case 'loading':
         return h(`
 <div class="screen loading" data-s="loading">
@@ -1102,7 +1104,7 @@ ${
     if (r.features.length) {
       const landed = r.features.filter((f) => f.grade === 'sweet' || f.grade === 'clean').length;
       const sweet = r.features.filter((f) => f.grade === 'sweet').length;
-      features = `<div class="fxres"><div class="fxres-h"><small>Features landed clean</small><b>${landed} / ${r.features.length}</b>${sweet ? `<span class="good">${sweet} sweet</span>` : ''}</div><div class="fxres-row">${r.features
+      features = `<div class="fxres"><div class="fxres-h"><small>Features landed clean</small><b>${landed} / ${r.features.length}</b>${sweet ? `<span class="good">${sweet} dialled</span>` : ''}</div><div class="fxres-row">${r.features
         .map((f) => `<i class="r-${f.grade ?? 'none'}" title="${esc(f.label)} ${esc(f.size)}"><em>${esc(f.label.slice(0, 1))}</em></i>`)
         .join('')}</div></div>`;
     }

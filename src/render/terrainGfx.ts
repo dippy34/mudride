@@ -460,7 +460,13 @@ void main() {
   col += uSunColor * sparkle * snow * vis * nearF * 0.9;
   float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
   vec3 R = reflect(-V, N);
-  col = mix(col, skyGradient(vec3(R.x, abs(R.y), R.z)) * (0.3 + 0.7 * terrShade) * mix(1.0, 0.32, canopy), puddle * (0.18 + 0.6 * fres));
+  // Under trees a puddle mirrors the canopy, not the sky, so it stays dark except at a glancing angle.
+  // Seen at a glancing angle it is the tree line that is mirrored, so near the horizon the reflection
+  // takes the forest's colour wherever the trail runs through woods.
+  vec3 mirror = skyGradient(vec3(R.x, abs(R.y), R.z)) * (0.3 + 0.7 * terrShade);
+  float treeLine = (1.0 - smoothstep(0.08, 0.5, abs(R.y))) * smoothstep(0.02, 0.3, farForest) * uStyle.z;
+  mirror = mix(mirror, uForestCol * (0.25 + 0.3 * terrShade), treeLine);
+  col = mix(col, mirror * mix(1.0, 0.28, max(canopy, forestAmt)), puddle * (0.06 + 0.5 * fres));
 
   col += lampLight(wp, N) * albedo;
   col = applyAtmosphere(col, wp);

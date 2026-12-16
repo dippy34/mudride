@@ -250,7 +250,7 @@ function sectionParams(type: SectionType, d: number): SectionParams {
     case 'flow':
       return { grade: 0.06 + 0.012 * d, thetaMin: 27 * DEG, thetaMax: 70 * DEG, straightMin: 5, straightMax: 24, rMin: Math.max(9, 14 - d), rMax: Math.max(14, 22 - d), lenMin: 130, lenMax: 220, berm: 1, hold: false };
     case 'jumps':
-      return { grade: 0.066 + 0.012 * d, thetaMin: 0, thetaMax: 74 * DEG, straightMin: 0, straightMax: 0, rMin: 13, rMax: 19, lenMin: 125, lenMax: 200, berm: 1, hold: true };
+      return { grade: 0.08 + 0.014 * d, thetaMin: 0, thetaMax: 74 * DEG, straightMin: 0, straightMax: 0, rMin: 13, rMax: 19, lenMin: 125, lenMax: 200, berm: 1, hold: true };
     case 'tech':
       return { grade: 0.12 + 0.02 * d, thetaMin: 14 * DEG, thetaMax: 62 * DEG, straightMin: 5, straightMax: 18, rMin: Math.max(7, 10 - 0.5 * d), rMax: 13, lenMin: 70, lenMax: 130, berm: 0.45, hold: false };
     case 'chute':
@@ -574,8 +574,9 @@ function sizeJump(kind: 'table' | 'double', v: number, tanA: number, lipDeg: num
     const vy0 = vLip * Math.sin(lip * DEG);
     const vy = Math.hypot(vy0, (POP.min + POP.gain * POP.design) * cosL);
     const vx = vLip * cosL - (vy - vy0) * tanL;
-    // The landing is a little mellower than the angle the rider comes down at.
-    const tanLand = Math.tan(clamp(Math.atan(vy / vx) / DEG + 4, 18, 30) * DEG);
+    // The landing is a touch mellower than the angle the rider comes down at, so the wheels meet
+    // it soon after the knuckle instead of floating along above it.
+    const tanLand = Math.tan(clamp(Math.atan(vy / vx) / DEG - 1, 15, 28) * DEG);
     if (tanLand - tanA < 0.12) continue;
     const gapMax = Math.min(gapCap, vx * airMax);
     for (let gap = 1.5; gap <= gapMax + 1e-6; gap += 0.25) {

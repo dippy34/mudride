@@ -10,7 +10,7 @@ import { linearColor } from '../render/shaderlib';
 import { WorldGfx } from '../render/worldGfx';
 import { BikeEvent, BikeInput, CrashReason, neutralInput } from '../sim/bike';
 import { BIKES, bikeById } from '../sim/bikes';
-import { Autopilot, paceRatio, steerAssist } from '../sim/bot';
+import { Autopilot, paceRatio } from '../sim/bot';
 import { LEVELS, LevelDef, dailyLevel } from '../sim/levels';
 import { BikePose, capturePose, copyPose, lerpPose, newPose } from '../sim/pose';
 import { RunMode, Session } from '../sim/session';
@@ -24,7 +24,7 @@ import { Input } from './input';
 import { PACE_TABLE } from './paces';
 import { Ragdoll } from './ragdoll';
 import { Ghost, Recording } from './replay';
-import { ASSIST_AMOUNT, MEDAL_NAMES, Settings, Store, medalFor } from './save';
+import { MEDAL_NAMES, Settings, Store, medalFor } from './save';
 
 type State = 'boot' | 'loading' | 'menu' | 'intro' | 'ride' | 'finish' | 'results' | 'replay' | 'paused';
 
@@ -179,7 +179,6 @@ export class Game {
   private qualityDirty = false;
   private fx = { dust: new THREE.Color(), clod: new THREE.Color(), sand: new THREE.Color(), snow: new THREE.Color(0.86, 0.9, 0.98), rock: new THREE.Color(), leaf: new THREE.Color() };
   private ride: RideAudio = { speed: 0, onGround: true, surface: 1, skid: 0, slip: 0, coasting: true, wheelRate: 0, rough: 0.3 };
-  private playerIn: BikeInput = neutralInput();
   private brakeCue = false;
   private hudState: HudState = { brake: false, time: 0, speed: 0, progress: 0, ghost: -1, cp: 0, cpTotal: 0, score: 0, multiplier: 1, pending: 0, timed: true };
   private fpsFrames = 0;
@@ -834,13 +833,9 @@ export class Game {
         inp = this.botIn;
       } else if (driver === 'player') {
         inp = this.input.state;
-        const amount = ASSIST_AMOUNT[this.store.data.settings.assist] ?? 0;
-        if (amount > 0 && session.state === 'running') {
-          Object.assign(this.playerIn, inp);
-          this.playerIn.steer = clamp(inp.steer + steerAssist((this.world as World).trail, bike, session.s, session.d, amount), -1, 1);
-          inp = this.playerIn;
-        }
       }
+      // Steering sensitivity is the player's setting; the autopilot rides the stock bike.
+      bike.steerSens = driver === 'player' ? (this.store.data.settings.steerSens ?? 1) : 1;
       session.update(H, inp);
       if (session.events.length) this.handleEvents(live);
       capturePose(bike, inp.brake, this.poseCur);
@@ -912,27 +907,24 @@ export class Game {
         case 'trick':
           if (live) this.onTrickEvent(ev.ev);
           break;
+        case 'featureResult':
+          if (live) {
+            this.fhud.resolve(ev.index, ev.result, ev.points);
+            if (ev.result === 'sweet') this.audio.play('bank', 0.7);
+            else if (ev.result === 'clean') this.audio.play('bank', 0.3);
+            else if (ev.result === 'short' || ev.result === 'heavy') this.audio.play('lost');
+          }
+          break;
+        case 'landing':
+          // Landings that settle a feature get their verdict from 'featureResult'.
+          if (live && ev.feature < 0 && ev.airtime > 0.55) this.fhud.verdict(ev.grade, ev.points);
+          break;
         default:
-          if (live) this.onFeatureEvent(ev as unknown as { type: string; [k: string]: unknown });
           break;
       }
     }
     session.events.length = 0;
     void bike;
-  }
-
-  /** Landing verdicts and per-feature results from the session (see sim/session.ts). */
-  private onFeatureEvent(ev: { type: string; [k: string]: unknown }): void {
-    if (ev.type === 'featureResult') {
-      const result = ev.result as LandGrade;
-      this.fhud.resolve(ev.index as number, result, (ev.points as number) || 0);
-      if (result === 'sweet') this.audio.play('bank', 0.7);
-      else if (result === 'clean') this.audio.play('bank', 0.3);
-      else if (result === 'short' || result === 'heavy') this.audio.play('lost');
-    } else if (ev.type === 'landing') {
-      // Landings that settle a feature get their verdict from 'featureResult'.
-      if ((ev.feature as number) < 0 && (ev.airtime as number) > 0.55) this.fhud.verdict(ev.grade as LandGrade, (ev.points as number) || 0);
-    }
   }
 
   private onBikeEvent(ev: BikeEvent, live: boolean): void {

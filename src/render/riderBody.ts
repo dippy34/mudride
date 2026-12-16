@@ -6,7 +6,7 @@
 // first-person camera can hide it. Proportions are deliberately heroic: big helmet, thick forearms
 // and calves, oversized gloves and shoes, so the figure still reads at chase-camera distance.
 import * as THREE from 'three';
-import { DEG, TAU, clamp, lerp } from '../core/math';
+import { DEG, TAU, clamp } from '../core/math';
 import { ART, ATLAS, SURF, SURF_V, Surf, V3, artU, artV, hexCss, liftHex, lumHex, merge, mixHex, rbox, surfU, sweep, tag, v } from './bikeGeo';
 import { makeCanvas } from './textures';
 
@@ -58,8 +58,9 @@ export function kitColors(kit: RiderKit): KitColors {
     accent,
     helmet: liftHex(kit.helmet, 0.3),
     pants,
-    gloves: liftHex(kit.gloves, 0.24),
-    shoes: liftHex(kit.shoes, 0.25),
+    // Gloves and shoes carry the accent colour, so hands and feet stay readable from behind.
+    gloves: accent,
+    shoes: accent,
     pad: lumHex(pants) > 0.32 ? 0x3a3d45 : 0x595d68,
     sock: 0xe4e0d4,
     sole: 0xd8d3c4,
@@ -69,54 +70,76 @@ export function kitColors(kit: RiderKit): KitColors {
   };
 }
 
-/** Paint the kit atlas: the jersey wrap and the race plate. Everything else stays white. */
-export function drawKitAtlas(kit: RiderKit): HTMLCanvasElement {
+/** Colours of the bike the rider is on; the race plate is painted to match it. */
+export interface PlateColors {
+  paint: number;
+  accent: number;
+}
+
+/**
+ * Paint the kit atlas: the jersey wrap and the race plate. Everything else stays white.
+ * The jersey is one bold sash in the accent colour, over the left shoulder and down to the right
+ * hip, front and back, with the race number across it.
+ */
+export function drawKitAtlas(kit: RiderKit, plate: PlateColors = { paint: kit.accent, accent: kit.helmet }): HTMLCanvasElement {
   const { canvas, ctx } = makeCanvas(ATLAS, ATLAS);
   const k = kitColors(kit);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, ATLAS, ATLAS);
 
-  // Jersey: u runs right round the trunk with the back in the middle, v from collar to hem.
+  // Jersey: u runs right round the trunk (0.25 left side, 0.5 back, 0.75 right side), v collar to hem.
   const t = ART.trunk;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(t.x, t.y, t.w, t.h);
+  ctx.clip();
   ctx.fillStyle = hexCss(k.jersey);
   ctx.fillRect(t.x, t.y, t.w, t.h);
-  // Shoulder yoke and hem band in the accent colour.
   ctx.fillStyle = hexCss(k.accent);
-  ctx.fillRect(t.x, t.y, t.w, t.h * 0.27);
-  ctx.fillRect(t.x, t.y + t.h * 0.9, t.w, t.h * 0.1);
-  // A slash down each flank.
-  for (const cx of [0.25, 0.75]) {
+  const HALF = 0.115;
+  const sash = (u0: number, u1: number): void => {
     ctx.beginPath();
-    const x0 = t.x + t.w * cx;
-    ctx.moveTo(x0 - 26, t.y + t.h * 0.27);
-    ctx.lineTo(x0 + 26, t.y + t.h * 0.27);
-    ctx.lineTo(x0 + 8, t.y + t.h * 0.9);
-    ctx.lineTo(x0 - 8, t.y + t.h * 0.9);
+    ctx.moveTo(t.x + (u0 - HALF) * t.w, t.y - 2);
+    ctx.lineTo(t.x + (u0 + HALF) * t.w, t.y - 2);
+    ctx.lineTo(t.x + (u1 + HALF) * t.w, t.y + t.h + 2);
+    ctx.lineTo(t.x + (u1 - HALF) * t.w, t.y + t.h + 2);
     ctx.closePath();
     ctx.fill();
-  }
-  // Race number across the back.
-  ctx.save();
-  ctx.translate(t.x + t.w / 2, t.y + t.h * 0.6);
+  };
+  // Across the back, and the same sash carried on round the chest (drawn twice for the seam).
+  sash(0.3, 0.7);
+  sash(0.2, -0.2);
+  sash(1.2, 0.8);
+  // Race number across the back, outlined so it reads on both colours.
+  ctx.translate(t.x + t.w / 2, t.y + t.h * 0.56);
   ctx.scale(0.74, 1);
-  ctx.fillStyle = hexCss(k.ink);
+  const light = lumHex(k.jersey) <= 0.42;
   ctx.font = '900 150px system-ui, "Arial Black", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 16;
+  ctx.strokeStyle = light ? hexCss(k.dark) : '#f6f3ea';
+  ctx.strokeText(kit.plate, 0, 4);
+  ctx.fillStyle = light ? '#f6f3ea' : hexCss(k.dark);
   ctx.fillText(kit.plate, 0, 4);
   ctx.restore();
 
-  // Race plate.
+  // Race plate: the bike's colour round a white number panel.
   const p = ART.plate;
-  ctx.fillStyle = '#f4f3ee';
+  ctx.fillStyle = hexCss(liftHex(plate.paint, 0.3));
   ctx.fillRect(p.x, p.y, p.w, p.h);
-  ctx.fillStyle = hexCss(k.accent);
-  ctx.fillRect(p.x, p.y, p.w, 34);
+  ctx.fillStyle = '#f4f3ee';
+  ctx.beginPath();
+  ctx.roundRect(p.x + 16, p.y + 30, p.w - 32, p.h - 52, 16);
+  ctx.fill();
+  ctx.fillStyle = hexCss(liftHex(plate.accent, 0.3));
+  ctx.fillRect(p.x, p.y + p.h - 14, p.w, 14);
   ctx.fillStyle = hexCss(k.dark);
-  ctx.font = '900 112px system-ui, "Arial Black", sans-serif';
+  ctx.font = '900 96px system-ui, "Arial Black", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(kit.plate, p.x + p.w / 2, p.y + 34 + (p.h - 34) / 2 + 6);
+  ctx.fillText(kit.plate, p.x + p.w / 2, p.y + 30 + (p.h - 52) / 2 + 6);
   return canvas;
 }
 
@@ -331,7 +354,7 @@ export class RiderBody {
     // Underside of the seat.
     this.trunkHub = sb.vert(k.pants, SURF.cloth);
     for (let i = 0; i < NT; i++) sb.idx.push(this.trunkHub, seat.first + i, seat.first + i + 1);
-    const tuck = plain(mixHex(k.accent, k.dark, 0.35), 0.2, 0, 0.178, 0.106, 0.118);
+    const tuck = printed(1, 0.2, 0, 0.178, 0.106, 0.118);
     const hem = printed(1, 0.2, -0.012, 0.19, 0.116, 0.128);
     const belly = printed(0.66, 0.5, 0, 0.18, 0.12, 0.12);
     const chest = printed(0.36, 0.8, 0, 0.204, 0.13, 0.122);
@@ -351,19 +374,20 @@ export class RiderBody {
     // --- Limbs ------------------------------------------------------------------------------------
     const R = (first: number, rx: number, ri = rx, ro = rx): RingRef => ({ first, rx, ri, ro });
     for (let side = 0; side < 2; side++) {
-      // Arm: accent shoulder cap, jersey sleeve, glove cuff.
+      // Arm: the sleeve on the sash's shoulder is in the accent colour, the other in the jersey's.
       {
-        const a0 = sb.ring(NL, k.accent, SURF.cloth);
-        const a1 = sb.ring(NL, k.accent, SURF.cloth);
-        const hub0 = sb.cap(a0, NL, k.accent, SURF.cloth, false);
+        const sleeve = side === 0 ? k.accent : k.jersey;
+        const a0 = sb.ring(NL, sleeve, SURF.cloth);
+        const a1 = sb.ring(NL, sleeve, SURF.cloth);
+        const hub0 = sb.cap(a0, NL, sleeve, SURF.cloth, false);
         sb.band(a0, a1, NL);
-        const b0 = sb.ring(NL, k.jersey, SURF.cloth);
-        const b1 = sb.ring(NL, k.jersey, SURF.cloth);
-        const b2 = sb.ring(NL, k.jersey, SURF.cloth);
-        const b3 = sb.ring(NL, k.jersey, SURF.cloth);
-        const b4 = sb.ring(NL, k.jersey, SURF.cloth);
-        const b5 = sb.ring(NL, k.jersey, SURF.cloth);
-        const b6 = sb.ring(NL, k.jersey, SURF.cloth);
+        const b0 = sb.ring(NL, sleeve, SURF.cloth);
+        const b1 = sb.ring(NL, sleeve, SURF.cloth);
+        const b2 = sb.ring(NL, sleeve, SURF.cloth);
+        const b3 = sb.ring(NL, sleeve, SURF.cloth);
+        const b4 = sb.ring(NL, sleeve, SURF.cloth);
+        const b5 = sb.ring(NL, sleeve, SURF.cloth);
+        const b6 = sb.ring(NL, sleeve, SURF.cloth);
         for (const [p, q] of [
           [b0, b1],
           [b1, b2],
@@ -373,10 +397,11 @@ export class RiderBody {
           [b5, b6],
         ])
           sb.band(p, q, NL);
-        const c0 = sb.ring(NL, k.gloves, SURF.cloth);
-        const c1 = sb.ring(NL, k.gloves, SURF.cloth);
+        const c0 = sb.ring(NL, k.dark, SURF.cloth);
+        const c1 = sb.ring(NL, k.dark, SURF.cloth);
+        sb.band(b6, c0, NL);
         sb.band(c0, c1, NL);
-        const hub1 = sb.cap(c1, NL, k.gloves, SURF.cloth, true);
+        const hub1 = sb.cap(c1, NL, k.dark, SURF.cloth, true);
         this.arms.push({
           rho: 0.066,
           dMin: 0.03,
@@ -422,6 +447,7 @@ export class RiderBody {
           sb.band(p, q, NL);
         const s0 = sb.ring(NL, k.sock, SURF.cloth);
         const s1 = sb.ring(NL, k.sock, SURF.cloth);
+        sb.band(p6, s0, NL);
         sb.band(s0, s1, NL);
         const hub1 = sb.cap(s1, NL, k.sock, SURF.cloth, true);
         this.legs.push({
@@ -458,13 +484,13 @@ export class RiderBody {
           tag(rbox(0.118, 0.03, 0.3, 0.012, 0, -ANKLE_HEIGHT + 0.015, 0.05), k.sole, SURF.rubber),
           tag(rbox(0.108, 0.07, 0.21, 0.03, s * 0.002, -0.05, 0.085), k.shoes, SURF.cloth),
           tag(rbox(0.104, 0.1, 0.13, 0.03, 0, -0.03, -0.025), k.shoes, SURF.cloth),
-          tag(rbox(0.07, 0.016, 0.1, 0.006, 0, -0.008, 0.075, -0.34), k.accent, SURF.cloth),
+          tag(rbox(0.07, 0.016, 0.1, 0.006, 0, -0.008, 0.075, -0.34), k.dark, SURF.cloth),
         ];
         this.shoes.push(sb.rigid(merge(parts)));
       }
     }
     // Hip pack across the small of the back.
-    this.pack = sb.rigid(merge([tag(rbox(0.23, 0.11, 0.09, 0.03), mixHex(k.accent, k.dark, 0.2), SURF.cloth), tag(rbox(0.13, 0.06, 0.03, 0.012, 0, 0.004, -0.05), k.dark, SURF.cloth)]));
+    this.pack = sb.rigid(merge([tag(rbox(0.18, 0.085, 0.07, 0.026), k.pad, SURF.cloth), tag(rbox(0.1, 0.03, 0.02, 0.008, 0, 0.012, -0.038), k.dark, SURF.cloth)]));
 
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(sb.n * 3);
@@ -634,7 +660,7 @@ export class RiderBody {
       if (r === this.trunk[0]) this.point(this.trunkHub, C.addScaledVector(TB, -0.025));
       else if (r === this.trunk[2]) {
         // Hip pack rides on the small of the back.
-        C.addScaledVector(M, -(r.db + 0.03)).addScaledVector(TB, 0.02);
+        C.addScaledVector(M, -(r.db + 0.022)).addScaledVector(TB, 0.015);
         this.rigid(this.pack, C, H, TB, M);
       }
     }
@@ -712,12 +738,17 @@ export class RiderBody {
   private hFwd = new THREE.Vector3();
 }
 
-/** Full-face helmet with a peak, goggles and a strap, about a fifth of the rider's height. */
+/** Full-face helmet with a short peak, goggles and a stripe over the crown; about a fifth of the rider's height. */
 function buildHelmet(k: KitColors): THREE.BufferGeometry {
   const G: THREE.BufferGeometry[] = [];
+  const RX = 0.162;
+  const RY = 0.17;
+  const RZ = 0.19;
+  const CY = 0.012;
+  const CZ = -0.008;
   const shell = new THREE.SphereGeometry(1, 10, 7);
-  shell.scale(0.162, 0.17, 0.19);
-  shell.translate(0, 0.012, -0.008);
+  shell.scale(RX, RY, RZ);
+  shell.translate(0, CY, CZ);
   G.push(tag(shell, k.helmet, SURF.shell));
   // Chin bar, wrapped round from cheek to cheek.
   const chin = [v(0.124, -0.078, 0.01), v(0.114, -0.098, 0.12), v(0.072, -0.11, 0.204), v(0, -0.114, 0.238), v(-0.072, -0.11, 0.204), v(-0.114, -0.098, 0.12), v(-0.124, -0.078, 0.01)];
@@ -731,20 +762,17 @@ function buildHelmet(k: KitColors): THREE.BufferGeometry {
   const strap: V3[] = [];
   for (let i = 0; i <= 10; i++) {
     const th = (36 + (i / 10) * 288) * DEG;
-    strap.push(v(Math.sin(th) * 0.17, 0.004, Math.cos(th) * 0.198 - 0.008));
+    strap.push(v(Math.sin(th) * (RX + 0.008), 0.004, Math.cos(th) * (RZ + 0.008) + CZ));
   }
-  G.push(tag(sweep(strap, 0.027, 0.007, { seg: 8, power: 6, hint: v(0, 1, 0) }), k.accent, SURF.cloth));
-  // Peak.
-  G.push(tag(sweep([v(0, 0.096, 0.07), v(0, 0.118, 0.19), v(0, 0.134, 0.31)], [0.122, 0.11, 0.09], [0.014, 0.01, 0.007], { seg: 8, power: 6 }), mixHex(k.helmet, k.dark, 0.12), SURF.shell));
-  // Vents and a spine over the crown.
-  for (const s of [1, -1]) G.push(tag(rbox(0.026, 0.016, 0.08, 0.006, s * 0.058, 0.162, -0.03, 0.12), k.dark, SURF.plastic));
-  G.push(tag(sweep([v(0, 0.172, 0.06), v(0, 0.186, -0.03), v(0, 0.15, -0.13)], [0.02, 0.022, 0.018], [0.008, 0.01, 0.008], { seg: 6, power: 4 }), k.accent, SURF.shell));
+  G.push(tag(sweep(strap, 0.024, 0.007, { seg: 8, power: 6, hint: v(0, 1, 0) }), k.dark, SURF.cloth));
+  // One broad stripe over the crown, brow to nape, in the accent colour.
+  const stripe: V3[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const ph = (-52 + (i / 8) * 172) * DEG;
+    stripe.push(v(0, CY + Math.cos(ph) * (RY + 0.006), CZ - Math.sin(ph) * (RZ + 0.006)));
+  }
+  G.push(tag(sweep(stripe, 0.036, 0.007, { seg: 8, power: 6 }), k.accent, SURF.shell));
+  // Short peak.
+  G.push(tag(sweep([v(0, 0.094, 0.08), v(0, 0.108, 0.17), v(0, 0.116, 0.246)], [0.124, 0.114, 0.098], [0.014, 0.011, 0.008], { seg: 8, power: 6 }), mixHex(k.helmet, k.dark, 0.15), SURF.shell));
   return merge(G);
 }
-
-/** Convenience for callers that lerp poses: blend factor of a critically damped spring step. */
-export function ease(rate: number, dt: number): number {
-  return dt > 0 ? 1 - Math.exp(-rate * dt) : 1;
-}
-
-export { lerp as mixNumber };

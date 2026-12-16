@@ -61,6 +61,7 @@ export class CameraRig {
   private airSmooth = 0;
   private dip = 0;
   private sideSign = 1;
+  private sideHold = 0;
 
   private trees: TreeSet | null = null;
   private shapes: SpeciesShape[] = [];
@@ -156,8 +157,24 @@ export class CameraRig {
       this.heading = this.fresh ? want : dampAngle(this.heading, want, 2.2, dt);
       const sx = Math.sin(this.heading);
       const cz = Math.cos(this.heading);
-      if (this.fresh) this.sideSign = 1;
       const out = 5.6 + smoothstep(8, 22, speed) * 1.6;
+      // Stand on the downhill side, where the ground falls away from the lens instead of rising in
+      // front of it. Changing sides is a cut, so it needs a clear reason and some time since the last.
+      const gR = this.ground(p.x - cz * out, p.z + sx * out);
+      const gL = this.ground(p.x + cz * out, p.z - sx * out);
+      this.sideHold -= dt;
+      if (this.fresh) {
+        this.sideSign = gR <= gL ? 1 : -1;
+        this.sideHold = 2.5;
+      } else if (this.sideHold <= 0) {
+        const mine = this.sideSign > 0 ? gR : gL;
+        const other = this.sideSign > 0 ? gL : gR;
+        if (mine - other > 1.1 && mine > p.y - 0.2) {
+          this.sideSign = -this.sideSign;
+          this.sideHold = 3.5;
+          this.fresh = true;
+        }
+      }
       tmp.set(p.x - cz * out * this.sideSign + sx * 1.4, p.y + 0.35, p.z + sx * out * this.sideSign + cz * 1.4);
       const g = this.ground(tmp.x, tmp.z) + 0.9;
       if (tmp.y < g) tmp.y = g;

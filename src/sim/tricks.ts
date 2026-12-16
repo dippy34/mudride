@@ -57,6 +57,11 @@ export class TrickSystem {
     this.bankDelay = 0;
   }
 
+  /** Points earned outside the trick combos (graded landings, features); negative takes them back. */
+  award(points: number): void {
+    this.score = Math.max(0, this.score + points);
+  }
+
   private add(name: string, points: number): void {
     points = Math.round(points / 5) * 5;
     if (points <= 0) return;

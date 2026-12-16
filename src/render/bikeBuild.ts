@@ -180,7 +180,10 @@ export function styleOf(sp: BikeSpec): BikeStyle {
 export interface WheelRig {
   root: THREE.Group;
   spin: THREE.Group;
-  /** Knobs, spokes and rim decals; swapped for the smooth `fast` mesh when the wheel spins quickly. */
+  /**
+   * Knobs, spokes and rim decals, turning with the wheel. At speed it is swapped for `fast`, which
+   * has the tread smeared into ridges and does not turn, so nothing strobes against the frame rate.
+   */
   detail: THREE.Mesh;
   fast: THREE.Mesh;
   blur: THREE.Mesh;
@@ -234,8 +237,6 @@ export interface BikeRig {
 export interface BikeMats {
   /** The shared flat-shaded bike/rider material (or the ghost material). */
   main: THREE.Material;
-  /** Smooth-shaded twin of `main`, for the spinning-wheel stand-in. */
-  smooth: THREE.Material;
   /** Makes the transparent disc that stands in for fast-spinning spokes. */
   blur: () => THREE.Material;
   lamp: THREE.Material | null;
@@ -286,10 +287,31 @@ function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats):
   detail.push(tag(revolveX(pd, COLS, 0, TAU, 0, 2), wall, SURF.rubber));
   detail.push(tag(revolveX(pd, COLS, 0, TAU, 2, 7), RUBBER, SURF.rubber));
   detail.push(tag(revolveX(pd, COLS, 0, TAU, 7, 9), wall, SURF.rubber));
-  const pf = carcass(kh * 0.8);
+  // At speed the knobs smear into three ridges with a groove either side of the crown.
+  const top = cy + th;
+  const pf: [number, number][] = [
+    [-rw, Rb],
+    [-tw * 0.88, cy - th * 0.42],
+    [-tw, cy + th * 0.12],
+    [-tw * 0.9, cy + th * 0.6],
+    [-tw * 0.92, cy + th * 0.72 + kh * 0.7],
+    [-tw * 0.52, top - th * 0.06 + kh],
+    [-tw * 0.47, top - 0.001],
+    [-tw * 0.37, top],
+    [-tw * 0.33, top + kh],
+    [tw * 0.33, top + kh],
+    [tw * 0.37, top],
+    [tw * 0.47, top - 0.001],
+    [tw * 0.52, top - th * 0.06 + kh],
+    [tw * 0.92, cy + th * 0.72 + kh * 0.7],
+    [tw * 0.9, cy + th * 0.6],
+    [tw, cy + th * 0.12],
+    [tw * 0.88, cy - th * 0.42],
+    [rw, Rb],
+  ];
   fast.push(tag(revolveX(pf, COLS, 0, TAU, 0, 2), wall, SURF.rubber));
-  fast.push(tag(revolveX(pf, COLS, 0, TAU, 2, 7), 0x363532, SURF.rubber));
-  fast.push(tag(revolveX(pf, COLS, 0, TAU, 7, 9), wall, SURF.rubber));
+  fast.push(tag(revolveX(pf, COLS, 0, TAU, 2, 15), 0x34332f, SURF.rubber));
+  fast.push(tag(revolveX(pf, COLS, 0, TAU, 15, 17), wall, SURF.rubber));
 
   // Block knobs: a pair on the crown alternating with a bigger one on each shoulder.
   const kp: number[] = [];
@@ -399,9 +421,10 @@ function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats):
     return c;
   };
   const detailMesh = new THREE.Mesh(merge([...detail, ...core()]), mats.main);
-  const fastMesh = new THREE.Mesh(merge([...fast, ...core()]), mats.smooth);
+  const fastMesh = new THREE.Mesh(merge([...fast, ...core()]), mats.main);
   fastMesh.visible = false;
-  spin.add(detailMesh, fastMesh);
+  spin.add(detailMesh);
+  root.add(fastMesh);
 
   const bgeo = new THREE.RingGeometry(0.04, rimIn, 32);
   bgeo.rotateY(Math.PI / 2);

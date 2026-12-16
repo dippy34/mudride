@@ -10,7 +10,7 @@
 import { approach } from '../src/core/math';
 import { BikeInput, TUNE, neutralInput } from '../src/sim/bike';
 import { bikeById } from '../src/sim/bikes';
-import { Autopilot, paceRatio, steerAssist } from '../src/sim/bot';
+import { Autopilot, paceRatio } from '../src/sim/bot';
 import { LEVELS, levelById } from '../src/sim/levels';
 import { MEDAL_NAMES, medalFor } from '../src/game/save';
 import { Session } from '../src/sim/session';
@@ -192,7 +192,7 @@ function ride(world: World, bikeId: string, temper: Temper, seed: number): Resul
       }
     }
     const air = !session.bike.onGround;
-    input.steer = air ? steer * 0.3 : Math.max(-1, Math.min(1, steer + steerAssist(world.trail, session.bike, session.s, session.d, ASSIST)));
+    input.steer = air ? steer * 0.3 : Math.max(-1, Math.min(1, steer));
     input.whip = air ? steer : 0;
     input.pedal = pedal;
     input.brake = brake;

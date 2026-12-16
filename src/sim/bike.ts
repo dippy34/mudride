@@ -186,7 +186,7 @@ const PUMP_TIME = 0.5;
 const PUMP_GAIN = 0.9;
 const PUMP_POP = 0.45;
 /** Air: pitch rate at full weight shift (rad/s), how fast it builds (rad/s^2) and how fast it settles hands-off (s). */
-const AIR_PITCH_RATE = 7.3;
+export const AIR_PITCH_RATE = 7.3;
 const AIR_PITCH_ACCEL = 18;
 const AIR_SETTLE = 0.14;
 

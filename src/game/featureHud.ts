@@ -14,20 +14,20 @@ export interface FeatureRow {
 }
 
 const GRADE_TEXT: Record<LandGrade, string> = {
-  sweet: 'SWEET LANDING',
+  sweet: 'DIALLED',
   clean: 'CLEAN',
-  heavy: 'HEAVY LANDING',
-  short: 'CAME UP SHORT',
+  heavy: 'HEAVY',
+  short: 'CASED IT',
   rolled: 'ROLLED IT',
   crashed: 'DOWN',
 };
 
 const GRADE_SUB: Record<LandGrade, string> = {
-  sweet: 'speed kept',
+  sweet: 'all your speed carried',
   clean: '',
-  heavy: 'speed lost: level the bike to the landing',
-  short: 'carry more speed and pop at the lip',
-  rolled: 'hold jump up the face, let go at the lip',
+  heavy: 'match the bike to the slope before it touches',
+  short: 'more speed in, and pop off the lip',
+  rolled: 'squeeze up the face, let go on the lip',
   crashed: '',
 };
 

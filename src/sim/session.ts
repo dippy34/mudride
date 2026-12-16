@@ -1,7 +1,8 @@
-// One run down a trail: timing, checkpoints, respawns, course-cutting protection and scoring.
-// Independent of rendering so it can be exercised headlessly.
+// One run down a trail: timing, checkpoints, respawns, course-cutting protection, the built
+// features and how each one went, and scoring. Independent of rendering so it can be exercised
+// headlessly.
 import { clamp } from '../core/math';
-import { Bike, BikeEvent, BikeInput, CrashReason } from './bike';
+import { Bike, BikeEvent, BikeInput, CrashReason, LandGrade, Landing } from './bike';
 import { BikeSpec } from './bikes';
 import { TrickEvent, TrickSystem } from './tricks';
 import { World } from './world';
@@ -9,19 +10,65 @@ import { World } from './world';
 export type RunState = 'ready' | 'countdown' | 'running' | 'crashed' | 'finished';
 export type RunMode = 'timetrial' | 'freeride';
 
+/** The features a run is judged on. */
+export type JumpKind = 'table' | 'double' | 'drop';
+/** How a feature went: the landing grades, plus `rolled` (never left the ground) and `crashed`. */
+export type FeatureResult = LandGrade | 'rolled' | 'crashed';
+
+export interface RunFeature {
+  /** Position among the trail's tables, doubles and drops, in riding order. */
+  index: number;
+  kind: JumpKind;
+  /** Arc length of the lip, of the landing sweet spot and of the landing ramp (knuckle to run-out). */
+  lipS: number;
+  landS: number;
+  rampS0: number;
+  rampS1: number;
+  /** Horizontal flight (m) and height (m: lip height for jumps, the fall for drops). */
+  gap: number;
+  height: number;
+  /** Speed at the lip the feature was built for (m/s). */
+  speed: number;
+  /** Latest result, null until the feature has been ridden. */
+  result: FeatureResult | null;
+  points: number;
+}
+
 export type SessionEvent =
   | { type: 'countdown'; n: number }
   | { type: 'go' }
   | { type: 'checkpoint'; index: number; time: number; delta: number | null }
   | { type: 'finish'; time: number; delta: number | null }
   | { type: 'crash'; reason: CrashReason; speed: number }
-  | { type: 'respawn' }
+  /** `penalty`: seconds added to the clock; `feature`: the feature the rider was put back before, or -1. */
+  | { type: 'respawn'; penalty: number; feature: number }
   | { type: 'offcourse'; on: boolean }
   | { type: 'bike'; ev: BikeEvent }
-  | { type: 'trick'; ev: TrickEvent };
+  | { type: 'trick'; ev: TrickEvent }
+  /** A feature is coming up (about 40 m before its lip). `speed` is what it was built for (m/s). */
+  | { type: 'feature'; index: number; kind: JumpKind; gap: number; height: number; speed: number }
+  /** A feature has been ridden, rolled or crashed on. */
+  | { type: 'featureResult'; index: number; kind: JumpKind; result: FeatureResult; points: number }
+  /** A landing after real air. `feature` is the feature it belongs to, or -1 (a hop, a natural lip). */
+  | { type: 'landing'; grade: LandGrade; airtime: number; distance: number; height: number; impact: number; feature: number; points: number };
+
+/** Seconds a reset to the last feature adds to the clock. */
+export const RESET_PENALTY = 3;
+/** How far before its lip a feature is announced, and how far before it a reset puts the rider (m). */
+const ANNOUNCE_DIST = 40;
+const RESET_DIST = 28;
+/** Shortest flight (s) that is worth a landing verdict of its own. */
+const MIN_AIR = 0.35;
 
 const loc = { s: 0, d: 0, dist: 0 };
 const pt = { x: 0, y: 0, z: 0 };
+
+/** Points for a feature: bigger is worth more, and the landing decides how much of it is paid. */
+function featurePoints(f: RunFeature, result: FeatureResult): number {
+  const size = f.kind === 'drop' ? 120 + 180 * f.height : (f.kind === 'double' ? 140 : 100) + 28 * f.gap;
+  const share = result === 'sweet' ? 1.5 : result === 'clean' ? 1 : result === 'heavy' ? 0.35 : result === 'short' ? 0.15 : 0;
+  return Math.round((size * share) / 5) * 5;
+}
 
 export class Session {
   readonly world: World;
@@ -29,7 +76,7 @@ export class Session {
   readonly tricks = new TrickSystem();
   mode: RunMode = 'timetrial';
   state: RunState = 'ready';
-  /** Run clock in seconds. */
+  /** Run clock in seconds (reset penalties included). */
   time = 0;
   countdown = 0;
   /** Nearest trail coordinates of the bike. */
@@ -53,11 +100,48 @@ export class Session {
   events: SessionEvent[] = [];
   /** Seconds the bike has been (nearly) stationary during a run: wedged against something. */
   stuckTime = 0;
+  /** The trail's tables, doubles and drops with how each went in this run. */
+  readonly featureList: RunFeature[] = [];
+  featuresTotal = 0;
+  /** Features landed sweet or clean. */
+  featuresCleaned = 0;
+  /** Sum of the points of the features. */
+  featureScore = 0;
+  /** Seconds of reset penalties in this run. */
+  penaltyTime = 0;
   private safeTimer = 0;
+  /** Feature announced last, feature the bike is in the air over, and the one resolved last (with its age). */
+  private announced = -1;
+  private attempt = -1;
+  private resolved = -1;
+  private resolvedAge = 0;
+  /** Features that still wait for a result on this pass (a reset opens them again). */
+  private open: boolean[] = [];
 
   constructor(world: World, spec: BikeSpec) {
     this.world = world;
     this.bike = new Bike(spec);
+    const trail = world.trail;
+    for (const f of trail.features) {
+      if (f.kind !== 'table' && f.kind !== 'double' && f.kind !== 'drop') continue;
+      const lipS = f.lipS ?? f.s0;
+      const landS = f.landS ?? f.s1;
+      this.featureList.push({
+        index: this.featureList.length,
+        kind: f.kind,
+        lipS,
+        landS,
+        rampS0: f.rampS0 ?? landS - 1,
+        rampS1: f.rampS1 ?? f.s1,
+        gap: f.gap ?? 0,
+        height: f.height ?? 0,
+        speed: f.speed ?? trail.sample(trail.vDesign, lipS),
+        result: null,
+        points: 0,
+      });
+      this.open.push(true);
+    }
+    this.featuresTotal = this.featureList.length;
     this.placeAtStart();
   }
 
@@ -87,6 +171,17 @@ export class Session {
     this.distance = 0;
     this.events.length = 0;
     this.tricks.reset();
+    for (const f of this.featureList) {
+      f.result = null;
+      f.points = 0;
+      this.open[f.index] = true;
+    }
+    this.featuresCleaned = 0;
+    this.featureScore = 0;
+    this.penaltyTime = 0;
+    this.announced = -1;
+    this.attempt = -1;
+    this.resolved = -1;
     this.placeAtStart();
     if (countdownSeconds > 0) {
       this.state = 'countdown';
@@ -109,26 +204,16 @@ export class Session {
       if (f.kind !== 'table' && f.kind !== 'double' && f.kind !== 'drop') continue;
       // About two seconds of run-in at the pace the feature was built for.
       const runIn = Math.max(14, 2 * trail.sample(trail.vDesign, f.s0));
-      const end = (f.landS ?? f.s1) + 8;
+      const end = (f.rampS1 ?? f.landS ?? f.s1) + 8;
       if (s > f.s0 - runIn && s < end) return false;
     }
     return true;
   }
 
-  respawn(): void {
+  /** Put the bike on the centre line at s, rolling, and clear everything a crash leaves behind. */
+  private placeAt(s: number, speed: number): void {
     const trail = this.world.trail;
-    let s = clamp(this.lastSafeS - 3, trail.startS, trail.finishS - 5);
-    // Walk back to a spot that is not in the middle of a feature.
-    for (let i = 0; i < 160 && !this.isSafeSpot(s) && s > trail.startS + 1; i++) s -= 2;
-    s = Math.max(trail.startS, s);
     trail.pointAt(s, 0, pt);
-    // Rolling restart. Ahead of a jump the rider needs the pace the jump was built for.
-    const vd = trail.sample(trail.vDesign, s);
-    let speed = Math.min(vd * 0.85, 11);
-    for (const f of trail.features) {
-      if ((f.kind === 'table' || f.kind === 'double' || f.kind === 'drop') && f.s0 > s && f.s0 - s < 70) speed = Math.max(speed, vd * 0.96);
-    }
-    if (s <= trail.startS + 1) speed = 0;
     this.bike.reset(this.world, pt.x, pt.z, trail.headingAt(s), speed);
     this.s = s;
     this.d = 0;
@@ -138,7 +223,113 @@ export class Session {
     this.stuckTime = 0;
     this.offCourse = false;
     this.offCourseTime = 0;
-    this.events.push({ type: 'respawn' });
+    this.safeTimer = 0;
+    this.announced = -1;
+    this.attempt = -1;
+    this.resolved = -1;
+    // Whatever lies ahead of here is ridden again.
+    for (const f of this.featureList) if (f.lipS > s) this.open[f.index] = true;
+  }
+
+  /** Back on the trail after a crash or a wrong turn: the last safe spot, rolling. */
+  respawn(): void {
+    const trail = this.world.trail;
+    let s = clamp(this.lastSafeS - 3, trail.startS, trail.finishS - 5);
+    // Walk back to a spot that is not in the middle of a feature.
+    for (let i = 0; i < 160 && !this.isSafeSpot(s) && s > trail.startS + 1; i++) s -= 2;
+    s = Math.max(trail.startS, s);
+    // Rolling restart. Ahead of a jump the rider needs the pace the jump was built for.
+    const vd = trail.sample(trail.vDesign, s);
+    let speed = Math.min(vd * 0.85, 11);
+    for (const f of this.featureList) if (f.lipS > s && f.lipS - s < 80) speed = Math.max(speed, vd * 0.97);
+    if (s <= trail.startS + 1) speed = 0;
+    this.placeAt(s, speed);
+    this.events.push({ type: 'respawn', penalty: 0, feature: -1 });
+  }
+
+  /**
+   * The rider's own reset: back to a run-in before the last feature reached (the one being
+   * approached or ridden, else the one just behind), at the pace it was built for. Costs
+   * `RESET_PENALTY` seconds.
+   */
+  resetToFeature(): void {
+    if (this.state !== 'running' && this.state !== 'crashed') return;
+    const trail = this.world.trail;
+    let target = -1;
+    for (const f of this.featureList) if (f.lipS - ANNOUNCE_DIST <= this.progress) target = f.index;
+    if (target < 0) {
+      this.respawn();
+      this.events.pop();
+    } else {
+      const f = this.featureList[target];
+      let s = f.lipS - RESET_DIST;
+      if (target > 0) s = Math.max(s, this.featureList[target - 1].rampS1 + 6);
+      s = clamp(s, trail.startS, Math.max(trail.startS, f.lipS - 8));
+      this.placeAt(s, s <= trail.startS + 1 ? 0 : trail.sample(trail.vDesign, s) * 0.98);
+      this.lastSafeS = Math.min(this.lastSafeS, s);
+    }
+    this.time += RESET_PENALTY;
+    this.penaltyTime += RESET_PENALTY;
+    this.events.push({ type: 'respawn', penalty: RESET_PENALTY, feature: target });
+  }
+
+  /** Record how a feature went; a later pass replaces an earlier one. */
+  private resolve(f: RunFeature, result: FeatureResult): number {
+    const points = featurePoints(f, result);
+    this.tricks.award(points - f.points);
+    f.result = result;
+    f.points = points;
+    this.open[f.index] = false;
+    this.resolved = f.index;
+    this.resolvedAge = 0;
+    let cleaned = 0;
+    let score = 0;
+    for (const g of this.featureList) {
+      if (g.result === 'sweet' || g.result === 'clean') cleaned++;
+      score += g.points;
+    }
+    this.featuresCleaned = cleaned;
+    this.featureScore = score;
+    this.events.push({ type: 'featureResult', index: f.index, kind: f.kind, result, points });
+    return points;
+  }
+
+  /** Feature whose take-off holds the arc length s, or -1. */
+  private featureAtTakeoff(s: number): number {
+    for (const f of this.featureList) {
+      // Anywhere on the face counts: a pop let go early still is an attempt at the jump.
+      const face = f.kind === 'drop' ? 3 : 12;
+      if (s > f.lipS - face && s < f.lipS + 3) return f.index;
+    }
+    return -1;
+  }
+
+  /** Grade a touchdown: the bike says how hard and how straight, the feature says where. */
+  private onLanding(land: Landing): void {
+    const bike = this.bike;
+    const index = this.attempt;
+    this.attempt = -1;
+    if (index < 0) {
+      if (land.air < MIN_AIR) return;
+      // A hop or a natural lip: a small bonus for getting it right.
+      const points = land.grade === 'sweet' ? 40 : land.grade === 'clean' ? 15 : 0;
+      this.tricks.award(points);
+      this.events.push({ type: 'landing', grade: land.grade, airtime: land.air, distance: land.dist, height: land.height, impact: land.impact, feature: -1, points });
+      return;
+    }
+    const f = this.featureList[index];
+    let grade: LandGrade = land.grade;
+    if (this.s < f.rampS0 - 0.6) {
+      // Short of the landing: on the deck of a table, in the hole of a double, on the shelf of a drop.
+      grade = 'short';
+      bike.scrub(land.grade === 'heavy' ? 0.92 : f.kind === 'table' ? 0.82 : 0.74);
+    } else if (this.s > f.rampS1 + 1.5 && grade === 'sweet') {
+      // Past the ramp, on the flat: a good save, not a sweet landing.
+      grade = 'clean';
+    }
+    land.grade = grade;
+    const points = this.resolve(f, grade);
+    this.events.splice(this.events.length - 1, 0, { type: 'landing', grade, airtime: land.air, distance: land.dist, height: land.height, impact: land.impact, feature: index, points });
   }
 
   update(dt: number, input: BikeInput): void {
@@ -167,7 +358,13 @@ export class Session {
 
     bike.step(dt, input, this.world);
     this.tricks.update(dt, bike, bike.events);
-    for (const ev of bike.events) this.events.push({ type: 'bike', ev });
+    let landing: Landing | null = null;
+    let tookOff = false;
+    for (const ev of bike.events) {
+      this.events.push({ type: 'bike', ev });
+      if (ev.type === 'land' && ev.land) landing = ev.land;
+      if (ev.type === 'takeoff') tookOff = true;
+    }
     for (const ev of this.tricks.events) this.events.push({ type: 'trick', ev });
     this.tricks.events.length = 0;
 
@@ -176,6 +373,7 @@ export class Session {
     this.distance += bike.speed * dt;
     if (bike.speed > this.maxSpeed) this.maxSpeed = bike.speed;
     if (!bike.onGround) this.airTimeTotal += dt;
+    this.resolvedAge += dt;
 
     if (bike.crashed) {
       bike.events.length = 0;
@@ -185,6 +383,12 @@ export class Session {
       }
       this.crashTimer = 0;
       this.events.push({ type: 'crash', reason: bike.crashReason ?? 'landing', speed: bike.speed });
+      // A crash in the air over a feature, on it, or straight out of its landing is that feature's result.
+      let index = this.attempt;
+      if (index < 0 && this.resolved >= 0 && this.resolvedAge < 0.8) index = this.resolved;
+      if (index < 0) for (const f of this.featureList) if (this.open[f.index] && this.s > f.lipS - 2 && this.s < f.rampS1 + 4) index = f.index;
+      this.attempt = -1;
+      if (index >= 0) this.resolve(this.featureList[index], 'crashed');
       return;
     }
     bike.events.length = 0;
@@ -202,6 +406,28 @@ export class Session {
       this.d = loc.d;
       // Rejoining close to where we left is fine; popping out further down the hill is a cut.
       if (Math.abs(loc.s - this.progress) < 45 && loc.dist < 28) onCourse = true;
+    }
+
+    // Features: announce the next one, follow the attempt, and settle the ones left behind.
+    if (tookOff) {
+      trail.locate(bike.takeoffX, bike.takeoffZ, this.progress, loc);
+      this.attempt = loc.dist < 6 ? this.featureAtTakeoff(loc.s) : -1;
+    }
+    if (landing) this.onLanding(landing);
+    else if (this.attempt >= 0 && bike.onGround && bike.groundTime > 0.25) this.attempt = -1;
+    if (this.state === 'running') {
+      for (const f of this.featureList) {
+        if (!this.open[f.index]) continue;
+        if (this.s > f.rampS1 + 2 && this.attempt !== f.index && Math.abs(this.s - this.progress) < 10) {
+          this.resolve(f, 'rolled');
+        } else if (f.lipS > this.s) {
+          if (f.lipS - this.s < ANNOUNCE_DIST && this.announced !== f.index && onCourse) {
+            this.announced = f.index;
+            this.events.push({ type: 'feature', index: f.index, kind: f.kind, gap: f.gap, height: f.height, speed: f.speed });
+          }
+          break;
+        }
+      }
     }
 
     // Safe respawn spot bookkeeping.
