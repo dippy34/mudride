@@ -411,7 +411,6 @@ function routePath(hill: Hill, style: TrailStyle, rng: Rng): RawPath | null {
         if (s >= holdCheck) {
           // Bend gently to follow the hill, never more than a few degrees at a time.
           const want = headingFor(x, z, grade, p);
-          if ((globalThis as any).__RDBG) console.log(`  s=${s.toFixed(0)} type=${type} side=${side} fallPsi=${(fallPsi / DEG).toFixed(0)} slope=${fallSlope.toFixed(2)} hold=${(hold / DEG).toFixed(0)} want=${(want / DEG).toFixed(0)} grade=${grade.toFixed(2)}`);
           hold += clamp(want - hold, -12 * DEG, 12 * DEG);
           holdCheck = s + 20;
         }
@@ -636,14 +635,13 @@ function sizeJump(
   flatAccel: number,
   groundLoss: number,
 ): JumpGeom | null {
-  const SJ = (k: number, lip: number): null => { const D = (globalThis as any).__SJ as string[] | undefined; if (D) D.push(`r${k}@${lip.toFixed(1)}`); return null; };
   const s0 = (base(1.5) - base(-1.5)) / 3;
   /** The jump that a lip of this angle makes, or null when it cannot be built. */
   const at = (lip: number): JumpGeom | null => {
-    if (lip < 0 || lip > 26) return SJ(1, lip);
+    if (lip < 0 || lip > 26) return null;
     const tanL = Math.tan(lip * DEG);
     const rel = tanL - s0;
-    if (rel < 0.1) return SJ(2, lip);
+    if (rel < 0.1) return null;
     const ls = LIP_STRAIGHT;
     // A firm but rideable transition; shortened when the lip would get too tall.
     let lt = clamp((v * v * rel) / 13, 2.5, 12);
@@ -658,15 +656,15 @@ function sizeJump(
       if (hr <= hrMax) break;
       lt -= 0.5;
       // Too abrupt a transition for this speed.
-      if (lt < Math.max(2.5, (v * v * rel) / 24)) return SJ(3, lip);
+      if (lt < Math.max(2.5, (v * v * rel) / 24)) return null;
     }
     lt = lr - ls;
-    if (hr < 0.3) return SJ(4, lip);
+    if (hr < 0.3) return null;
     // Speed at the lip: the climb, what the ground and the air take over the length of the ramp, and
     // what the ground takes on top while the transition presses the wheels into it (the extra load is
     // v^2 times the curvature, so over the whole curve it comes to the change of slope and no more).
     const v2 = v * v - 2 * GRAVITY * rise + 2 * flatAccel * lr - (2 * groundLoss * v * v * rel) / GRAVITY;
-    if (v2 < 16) return SJ(5, lip);
+    if (v2 < 16) return null;
     const vLip = Math.sqrt(v2);
     const cosL = Math.cos(lip * DEG);
     const sinL = Math.sin(lip * DEG);
@@ -697,7 +695,7 @@ function sizeJump(
         break;
       }
     }
-    if (gap < 0) return SJ(6, lip);
+    if (gap < 0) return null;
     const yK = arc(gap, vx, vy) - KNUCKLE_CLEAR;
     const mK = sink(gap, vx, vy);
     // The ground the landing has to come back to.
@@ -733,7 +731,7 @@ function sizeJump(
       }
       if (tanLand <= lo + 1e-6) break;
     }
-    return SJ(7, lip);
+    return null;
   };
   // Fast jumps and jumps on steep ground get mellower lips: long and low instead of a launch into orbit.
   const lip0 = clamp((lipDeg - 34 * tanA) * clamp(1 - (v - 11) / 24, 0.62, 1), 6, 24);
@@ -923,9 +921,7 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
   const tryJump = (i0: number, kind: 'table' | 'double', gapMin: number, gapMax: number, lipDeg: number, tol: number): number => {
     const vv = v[i0];
     const tanA = avgGrade(i0, 24);
-    const DBG = (globalThis as any).__JDBG as Record<string, number> | undefined;
-    const dbg = (k: string): number => { if (DBG) DBG[k] = (DBG[k] ?? 0) + 1; return -1; };
-    if (i0 < 4 || vv < 6.5 || tanA > 0.26) return dbg(vv < 6.5 ? 'slow' : 'steep');
+    if (i0 < 4 || vv < 6.5 || tanA > 0.26) return -1;
     const base0 = yBase[i0];
     /** Height of the trail u metres past the foot, relative to the foot. */
     const baseAt = (u: number): number => {
@@ -937,19 +933,18 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     // Where the pace is too low for the size this trail likes, a smaller jump is better than none.
     const ground = SURFACE_ROLLING[style.tread] * GRAVITY + (SURFACE_DRAG[style.tread] * 2 * vv) / PLAN_BIKE.mass;
     const geom = sizeJump(kind, vv, baseAt, tanA, lipDeg, gapMin, Math.min(gapMin, GAP_FLOOR), gapMax, airCap, hrMax, flat, ground);
-    if (!geom) { const D = (globalThis as any).__SJ as string[] | undefined; const why = D ? ' ' + D.join(',') : ''; if (D) D.length = 0; return dbg('nogeom v=' + Math.round(vv) + ' g=' + (Math.round(tanA * 20) / 20).toFixed(2) + ' ' + kind + ' [' + gapMin.toFixed(1) + ',' + gapMax.toFixed(1) + ']' + why); }
-    { const D = (globalThis as any).__SJ as string[] | undefined; if (D) D.length = 0; }
+    if (!geom) return -1;
     const { lt, ls, s0, tanL, rise, hr, gap, topSlope, tanLand, ll } = geom;
     const lr = lt + ls;
     const iLip = i0 + M(lr);
     const iGapEnd = iLip + M(gap);
     const iEnd = iGapEnd + M(ll);
     const iTd = i0 + M(geom.land);
-    if (iEnd + M(5) >= iLast) return dbg('end');
-    if (!isFree(i0 - M(3), iEnd + M(4))) return dbg('notfree');
-    if (!straight(i0 - M(clamp(vv * 0.45, 4, 8)), iTd + M(2), tol) || !straight(iTd, iEnd + M(3), 1 / 24)) return dbg('bend');
+    if (iEnd + M(5) >= iLast) return -1;
+    if (!isFree(i0 - M(3), iEnd + M(4))) return -1;
+    if (!straight(i0 - M(clamp(vv * 0.45, 4, 8)), iTd + M(2), tol) || !straight(iTd, iEnd + M(3), 1 / 24)) return -1;
     // Not where the pace is being braked down for something right behind the landing.
-    if (v[Math.min(n - 1, iEnd)] < 0.88 * vv) return dbg('braking');
+    if (v[Math.min(n - 1, iEnd)] < 0.88 * vv) return -1;
     for (let i = i0; i <= Math.min(n - 1, iEnd); i++) {
       const u = (i - i0) * DS;
       const ground = yBase[i] - base0;
@@ -994,9 +989,7 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
    * down the ramp. Returns the last sample of the run-out, or -1 when it does not fit.
    */
   const tryDrop = (i0: number, fallMin: number, fallMax: number, tol: number): number => {
-    const DBG = (globalThis as any).__JDBG as Record<string, number> | undefined;
-    const dbg = (k: string): number => { if (DBG) DBG['drop ' + k] = (DBG['drop ' + k] ?? 0) + 1; return -1; };
-    if (i0 < 4 || v[i0] < 5.5 || avgGrade(i0, 24) < 0.05) return dbg(v[i0] < 5.5 ? 'slow' : 'flat');
+    if (i0 < 4 || v[i0] < 5.5 || avgGrade(i0, 24) < 0.05) return -1;
     const h0 = rng.range(lerp(fallMin, fallMax, 0.35), fallMax);
     // The wanted fall first, then smaller ones, then taller ones (fast riders on steep ground need the height).
     const falls: number[] = [];
@@ -1021,7 +1014,7 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
       let ext = 0;
       for (let pass = 0; pass < 3; pass++) {
         iLip = i0 + M(la);
-        if (iLip + M(45) >= iLast) return dbg('end');
+        if (iLip + M(45) >= iLast) return -1;
         // The deck is level, so the rider reaches its edge a little under the pace of the falling trail.
         vL = Math.sqrt(Math.max(16, v[iLip] * v[iLip] - GRAVITY * Math.max(0, hL)));
         // Time for the wheels to fall to the touchdown, and where the rear wheel is by then.
@@ -1044,7 +1037,7 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
         la = clamp(want, 5, 22);
         ok = hL > 0.3 && want >= 5 && hL - la * gradeHere <= 0.07 * la;
       }
-      if (!ok) { dbg('geom v=' + Math.round(v[i0]) + ' g=' + (Math.round(avgGrade(i0, 24) * 20) / 20).toFixed(2)); continue; }
+      if (!ok) continue;
       iLip = i0 + M(la);
       /** Fall of the wheels (m below the edge) when the rear wheel is x metres past it. */
       const path = (x: number): number => {
@@ -1058,11 +1051,11 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
       const surface = (x: number): number => (x < xK ? face : x < xS ? Math.max(face, path(x) + 0.18) : fall + mR * (x - xT));
       const runOut = M(clamp(vL * 0.9, 7, 14));
       const iRampMax = iLip + M(xT + ext + 6);
-      if (iRampMax + runOut + M(5) >= iLast) return dbg('end');
-      if (!isFree(i0 - M(3), iRampMax + runOut + M(3))) return dbg('notfree');
+      if (iRampMax + runOut + M(5) >= iLast) return -1;
+      if (!isFree(i0 - M(3), iRampMax + runOut + M(3))) return -1;
       // Dead straight from the run-in to the touchdown, nearly so down the ramp; the deck and the run-out may bend.
-      if (!straight(iLip - M(7), iLip + M(xT + 3), tol) || !straight(iLip + M(xT + 3), iLip + M(xT + ext), 1 / 30) || !straight(i0 - M(3), iRampMax + runOut, 1 / 14)) return dbg('bend');
-      if (v[Math.min(n - 1, iRampMax)] < 0.88 * v[iLip]) return dbg('braking');
+      if (!straight(iLip - M(7), iLip + M(xT + 3), tol) || !straight(iLip + M(xT + 3), iLip + M(xT + ext), 1 / 30) || !straight(i0 - M(3), iRampMax + runOut, 1 / 14)) return -1;
+      if (v[Math.min(n - 1, iRampMax)] < 0.88 * v[iLip]) return -1;
       const yLip = yBase[iLip] + hL;
       // Deck: eases away from the trail and ends level.
       const fall0 = (yBase[i0 - 1] - yBase[i0 + 1]) / (2 * DS);
