@@ -215,10 +215,12 @@ const HELP_PAD: [string, string][] = [
 ];
 
 const HELP_TOUCH: [string, string][] = [
-  ['Steer · tricks in the air', 'Left pad'],
+  ['Steer · push up to pedal, pull down to brake', 'Left pad'],
+  ['In the air: whip, hands off, stretch out', 'Left pad'],
   ['Weight · flips and spins in the air', 'Right pad'],
   ['Load the bike · pop', 'JUMP, hold and release'],
   ['Back to just before the last feature', 'RESET'],
+  ['The bike pedals by itself until you brake', 'Auto pedal, in Settings'],
 ];
 
 export class UI {
@@ -403,7 +405,7 @@ export class UI {
   <div class="tpad" data-pad="l"><i class="tp-n">▲<small data-t="pedal"> GO</small></i><i class="tp-s" data-t="brake">▼ BRAKE</i><i class="tp-w">◀</i><i class="tp-e">▶</i><b class="tknob"></b></div>
   <div class="tpad" data-pad="r"><i class="tp-n">FWD</i><i class="tp-s">BACK</i><i class="tp-w">⟲</i><i class="tp-e">⟳</i><b class="tknob"></b></div>
   <div class="tb big" data-t="jump">JUMP</div>
-  <div class="tb sm" data-t="reset" style="right:3vmin;top:12vmin">RESET</div>
+  <div class="tb sm" data-t="reset" style="right:3vmin;top:calc(3.6vmin + max(9vmin, 46px))">RESET</div>
   <div class="tb sm" data-t="pause" style="right:3vmin;top:2vmin">II</div>
 </div>`);
     const touch = this.input.touch;
@@ -584,6 +586,7 @@ export class UI {
         if (this.levelId !== arg) this.cb.sound('ui');
         this.levelId = arg;
         this.renderLevels();
+        this.toTop('levels');
         break;
       case 'play': {
         const lv = this.levelDef(this.levelId);
@@ -618,6 +621,7 @@ export class UI {
           this.cb.previewBike(arg);
         }
         this.renderGarage();
+        this.toTop('garage');
         break;
       case 'buy':
         if (this.cb.buyBike(this.bikeId)) {
@@ -678,6 +682,12 @@ export class UI {
       default:
         break;
     }
+  }
+
+  /** On a narrow screen the details sit above the list in one scrolling column: bring them into view after a pick. */
+  private toTop(screen: 'levels' | 'garage'): void {
+    const body = (this.screens.get(screen) as HTMLElement).querySelector<HTMLElement>('.levels-body, .garage-body');
+    if (body && body.scrollTop > 0) body.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   private focusables(): HTMLElement[] {

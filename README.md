@@ -60,8 +60,8 @@ It needs a browser with WebGL 2. Building it needs Node 22 (or 20.19 and up).
 
 | Action | Keyboard | Gamepad | Touch |
 | --- | --- | --- | --- |
-| Pedal | `W` | RT | |
-| Brake (keep holding at a stop to roll back) | `S` | LT | |
+| Pedal | `W` | RT | Left pad up (by default the bike pedals by itself) |
+| Brake (keep holding at a stop to roll back) | `S` | LT | Left pad down |
 | Steer | `A` `D` | Left stick | Left pad |
 | Load the bike, let go on the lip to pop | `Space` | A | JUMP |
 | Weight back: front wheel up | `↓` | Right stick | Right pad |

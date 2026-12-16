@@ -214,6 +214,16 @@
     display: none !important;
   }
 }
+/* Upright phone: the pips sit right under the bar, and the callout drops below the timer block. */
+@media (max-width: 700px) {
+  .fx-pips {
+    top: calc(1.4vh + 14px);
+  }
+  .fx-call,
+  .hud.touchmode .fx-call {
+    top: max(23vh, 190px);
+  }
+}
 
 /* Results: one tile per feature. */
 .fxres {

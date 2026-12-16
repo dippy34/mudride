@@ -1169,14 +1169,14 @@ button {
     background: rgba(255, 77, 61, 0.6);
   }
 }
-/* With thumbs on the glass the bottom corners belong to the buttons: speed goes under the progress
-   bar, score and trick feed go top right beside the pause button, and the brake cue is the brake
-   button itself. */
+/* With thumbs on the glass the bottom corners belong to the buttons: speed sits between the pads,
+   score and trick feed go top right beside the pause button, and the brake cue is the brake label
+   on the left pad. The top middle stays free for the feature callout. */
 .hud.touchmode .br {
   right: auto;
-  bottom: auto;
+  top: auto;
   left: 50%;
-  top: calc(2.8vh + 16px);
+  bottom: 2.4vh;
   transform: translateX(-50%);
   display: flex;
   align-items: baseline;
@@ -1186,7 +1186,7 @@ button {
   display: none;
 }
 .hud.touchmode .speed {
-  font-size: clamp(26px, min(8vh, 9vw), 60px);
+  font-size: clamp(24px, min(8vh, 8vw), 54px);
 }
 .hud.touchmode .unit {
   margin-top: 0;
@@ -1205,8 +1205,7 @@ button {
   min-height: 0;
 }
 .hud.touchmode .hint {
-  bottom: auto;
-  top: calc(2.8vh + 16px + clamp(26px, 8vh, 60px) + 1.2em);
+  bottom: calc(2.4vh + clamp(24px, min(8vh, 8vw), 54px) + 1.3em);
 }
 .hud.touchmode .flash {
   top: 42%;
@@ -1221,6 +1220,13 @@ button {
   .garage-body .spacer {
     display: none;
   }
+  /* One column: the pick and what can be done with it come first, the list follows. */
+  .levels-body .detail,
+  .garage-body .detail {
+    order: -1;
+    max-height: none;
+    overflow: visible;
+  }
   .rgrid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1229,6 +1235,56 @@ button {
   }
   .progress {
     width: 34vw;
+  }
+}
+/* Small screens: the buttons sit straight under the name, so starting a ride never needs a scroll. */
+@media (max-width: 900px), (max-height: 520px) {
+  .detail > div:first-child {
+    order: -3;
+  }
+  .detail > h2 {
+    order: -2;
+  }
+  .detail > .actions {
+    order: -1;
+    margin-top: 0;
+  }
+}
+/* A phone on its side is wide but very short: the list and its details stay side by side. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .page {
+    padding: 3vh 3vw 2vh;
+    gap: 1.5vh;
+  }
+  .levels-body {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    overflow: hidden;
+  }
+  .garage-body {
+    grid-template-columns: minmax(150px, 24vw) 1fr minmax(210px, 36vw);
+    overflow: hidden;
+  }
+  .garage-body .spacer {
+    display: block;
+  }
+  .levels-body .detail,
+  .garage-body .detail {
+    order: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 1em 1.2em;
+    gap: 0.7em;
+  }
+  .detail h2 {
+    font-size: 2.1em;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 0.6em;
+  }
+  .card {
+    min-height: 0;
+    padding: 0.75em 1em 0.65em;
   }
 }
 /* Tall, narrow windows: a phone held upright or a slim side panel. */
@@ -1256,11 +1312,20 @@ button {
     top: 1.4vh;
     width: 70vw;
   }
-  .hud .tl {
-    top: 4vh;
+  /* Upright: the bar and the feature pips take the top edge, the readouts start under them. */
+  .hud .tl,
+  .hud.touchmode .bl {
+    top: calc(1.4vh + 34px);
   }
+  /* The pads fill the bottom edge: speed goes under the timer and the hint above the pads. */
   .hud.touchmode .br {
-    top: calc(1.4vh + 18px);
+    left: 2.4vw;
+    bottom: auto;
+    top: calc(1.4vh + 34px + clamp(24px, min(6vh, 8vw), 64px) + 4.4em);
+    transform: none;
+  }
+  .hud.touchmode .hint {
+    bottom: calc(4vmin + clamp(132px, 36vmin, 240px) + 3vmin);
   }
   .hint {
     white-space: normal;
