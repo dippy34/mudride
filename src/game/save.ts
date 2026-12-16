@@ -15,14 +15,9 @@ export interface Settings {
   camera: 'chase' | 'right' | 'left' | 'side' | 'first' | 'bar';
   /** Steering sensitivity multiplier (0.6 .. 1.6). */
   steerSens: number;
-  /** Steering assist: a share of the steering the trail needs is added to the rider's own. */
-  assist: 'off' | 'normal' | 'strong';
   /** Show the brake cue when the rider is too fast for what comes next. */
   cue: boolean;
 }
-
-/** Share of the trail's steering that each assist level adds. */
-export const ASSIST_AMOUNT: Record<Settings['assist'], number> = { off: 0, normal: 0.5, strong: 0.7 };
 
 export interface LevelRecord {
   /** Best time in seconds (0 = never finished). */
@@ -57,7 +52,7 @@ export interface SaveData {
 const KEY = 'loamline-save-v2';
 
 export function defaultSettings(): Settings {
-  return { quality: 'auto', master: 0.8, music: 0.55, sfx: 0.9, fov: 76, ghost: true, shake: true, blur: true, mph: false, autoPedal: true, camera: 'chase', steerSens: 1, assist: 'off', cue: true };
+  return { quality: 'auto', master: 0.8, music: 0.55, sfx: 0.9, fov: 76, ghost: true, shake: true, blur: true, mph: false, autoPedal: true, camera: 'chase', steerSens: 1, cue: true };
 }
 
 export function defaultSave(): SaveData {

@@ -915,7 +915,7 @@ export class Game {
           break;
         case 'featureResult':
           if (live) {
-            this.fhud.resolve(ev.index, ev.result, ev.points);
+            this.fhud.resolve(ev.index, ev.result, ev.points, ev.long);
             if (ev.result === 'sweet') this.audio.play('bank', 0.7);
             else if (ev.result === 'clean') this.audio.play('bank', 0.3);
             else if (ev.result === 'short' || ev.result === 'heavy') this.audio.play('lost');

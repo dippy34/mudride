@@ -50,8 +50,8 @@ export type SessionEvent =
   | { type: 'trick'; ev: TrickEvent }
   /** A feature is coming up (about 40 m before its lip). `speed` is what it was built for (m/s). */
   | { type: 'feature'; index: number; kind: JumpKind; gap: number; height: number; speed: number }
-  /** A feature has been ridden, rolled or crashed on. */
-  | { type: 'featureResult'; index: number; kind: JumpKind; result: FeatureResult; points: number }
+  /** A feature has been ridden, rolled or crashed on. `long`: the rider came down past its landing. */
+  | { type: 'featureResult'; index: number; kind: JumpKind; result: FeatureResult; points: number; long?: boolean }
   /** A landing after real air. `feature` is the feature it belongs to, or -1 (a hop, a natural lip). */
   | { type: 'landing'; grade: LandGrade; airtime: number; distance: number; height: number; impact: number; feature: number; points: number };
 
@@ -338,7 +338,7 @@ export class Session {
   }
 
   /** Record how a feature went; a later pass replaces an earlier one. */
-  private resolve(f: RunFeature, result: FeatureResult): number {
+  private resolve(f: RunFeature, result: FeatureResult, long = false): number {
     const points = featurePoints(f, result);
     this.tricks.award(points - f.points);
     f.result = result;
@@ -354,7 +354,7 @@ export class Session {
     }
     this.featuresCleaned = cleaned;
     this.featureScore = score;
-    this.events.push({ type: 'featureResult', index: f.index, kind: f.kind, result, points });
+    this.events.push({ type: 'featureResult', index: f.index, kind: f.kind, result, points, long });
     return points;
   }
 
@@ -396,7 +396,7 @@ export class Session {
       grade = 'clean';
     }
     land.grade = grade;
-    const points = this.resolve(f, grade);
+    const points = this.resolve(f, grade, this.s > f.rampS1 + 1.5);
     this.events.splice(this.events.length - 1, 0, { type: 'landing', grade, airtime: land.air, distance: land.dist, height: land.height, impact: land.impact, feature: index, points });
   }
 

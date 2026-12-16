@@ -502,7 +502,10 @@ export class UI {
       (document.activeElement as HTMLElement | null)?.blur?.();
     } else {
       const el = this.screens.get(s) as HTMLElement;
-      const f = el.querySelector<HTMLElement>('[data-focus]') ?? el.querySelector<HTMLElement>('button:not([disabled])');
+      const f =
+        el.querySelector<HTMLElement>('[data-focus]') ??
+        el.querySelector<HTMLElement>('button:not([disabled]):not(.back)') ??
+        el.querySelector<HTMLElement>('button:not([disabled])');
       f?.focus({ preventScroll: true });
     }
     this.cb.screenChanged(s, prev);
@@ -567,6 +570,17 @@ export class UI {
         this.show('levels');
         break;
       case 'level':
+        // Keys and pads move the pick with the focus, so pressing the picked trail means "ride it".
+        if (this.levelId === arg && e.detail === 0) {
+          const lv = this.levelDef(arg);
+          if (this.unlocked(lv)) {
+            this.cb.sound('ui');
+            this.cb.play(lv, 'timetrial');
+          } else {
+            this.cb.sound('deny');
+          }
+          break;
+        }
         if (this.levelId !== arg) this.cb.sound('ui');
         this.levelId = arg;
         this.renderLevels();
@@ -582,6 +596,22 @@ export class UI {
         break;
       }
       case 'bike':
+        if (this.bikeId === arg && e.detail === 0) {
+          // Pressed on the bike already shown: ride it if it is owned, otherwise step to the buy button.
+          const d = this.store.data;
+          if (d.bikes.includes(arg)) {
+            if (d.bike !== arg) {
+              this.cb.sound('ui');
+              this.cb.selectBike(arg);
+            }
+            this.renderGarage();
+          } else {
+            const buy = (this.screens.get('garage') as HTMLElement).querySelector<HTMLElement>('.actions button:not([disabled])');
+            if (buy) buy.focus({ preventScroll: true });
+            else this.cb.sound('deny');
+          }
+          break;
+        }
         if (this.bikeId !== arg) {
           this.cb.sound('ui');
           this.bikeId = arg;
@@ -676,17 +706,44 @@ export class UI {
       const ey = b.top + b.height / 2 - cy;
       const along = ex * dx + ey * dy;
       if (along < 4) continue;
-      const across = Math.abs(ex * dy) + Math.abs(ey * dx);
-      const score = along + across * 2.5;
+      // Sideways distance is the gap between the two boxes, so a wide slider under a small button
+      // counts as straight below it; the centres only break ties.
+      const gap = dy !== 0 ? Math.max(0, b.left - r.right, r.left - b.right) : Math.max(0, b.top - r.bottom, r.top - b.bottom);
+      const off = Math.abs(ex * dy) + Math.abs(ey * dx);
+      const score = along + gap * 2.5 + off * 0.05;
       if (score < bestScore) {
         bestScore = score;
         best = e;
       }
     }
     if (best) {
+      const screen = this.screens.get(this.screen) as HTMLElement;
+      const from = cur.closest('.cards, .bikes');
+      const list = best.closest('.cards, .bikes');
+      if (list && !list.contains(cur)) {
+        // Stepping into a list from outside lands on its picked entry, not on whichever is level with the button.
+        best = list.querySelector<HTMLElement>('.sel') ?? best;
+      } else if (from && !list && dx !== 0) {
+        // Stepping sideways out of a list goes to what can be done with the pick.
+        best = screen.querySelector<HTMLElement>('.detail .actions button:not([disabled])') ?? best;
+      }
       best.focus();
       best.scrollIntoView({ block: 'nearest' });
       this.cb.sound('hover');
+      this.pick(best);
+    }
+  }
+
+  /** Moving onto a trail or a bike with keys or a pad picks it, so its details follow the focus. */
+  private pick(el: HTMLElement): void {
+    const [verb, arg] = (el.dataset.act ?? '').split(':');
+    if (verb === 'level' && arg !== this.levelId) {
+      this.levelId = arg;
+      this.renderLevels();
+    } else if (verb === 'bike' && arg !== this.bikeId) {
+      this.bikeId = arg;
+      this.cb.previewBike(arg);
+      this.renderGarage();
     }
   }
 
@@ -781,7 +838,7 @@ export class UI {
         const open = this.unlocked(l);
         const best = rec && rec.best > 0 ? formatTime(rec.best) : '–:––.––';
         return `
-<button class="card ${l.id === this.levelId ? 'sel' : ''} ${open ? '' : 'locked'}" data-act="level:${l.id}" style="--tone:${TONES[l.env.biome] ?? '#ff5a36'}">
+<button class="card ${l.id === this.levelId ? 'sel' : ''} ${open ? '' : 'locked'}" data-act="level:${l.id}"${l.id === this.levelId && !open ? ' data-focus' : ''} style="--tone:${TONES[l.env.biome] ?? '#ff5a36'}">
   <div class="name h">${esc(l.name)}</div>
   <div class="region">${esc(l.region)}${l.id === daily.id ? ' · today only' : ''}</div>
   <div class="row">${pips(l.difficulty)}<span style="margin-left:auto">${open ? best : ''}</span>${open ? `<span class="medal m${rec ? rec.medal : 0}"></span>` : ''}</div>
@@ -818,7 +875,7 @@ export class UI {
 </div>
 ${
   open
-    ? `<div class="actions"><button class="btn primary" data-act="play:timetrial"><span>Race the clock</span></button><button class="btn" data-act="play:freeride"><span>Free ride</span></button></div>`
+    ? `<div class="actions"><button class="btn primary" data-act="play:timetrial" data-focus><span>Race the clock</span></button><button class="btn" data-act="play:freeride"><span>Free ride</span></button></div>`
     : `<p>🔒 Opens at <b style="color:var(--accent2)">${num(l.unlock)} rep</b>. You have ${num(d.rep)}: every token you earn adds to your rep.</p>`
 }`;
   }
@@ -835,7 +892,7 @@ ${
       const owned = d.bikes.includes(b.id);
       const cur = d.bike === b.id;
       return `
-<button class="bike ${b.id === this.bikeId ? 'sel' : ''} ${cur ? 'cur' : ''}" data-act="bike:${b.id}">
+<button class="bike ${b.id === this.bikeId ? 'sel' : ''} ${cur ? 'cur' : ''}" data-act="bike:${b.id}"${b.id === this.bikeId ? ' data-focus' : ''}>
   <span class="sw" style="background:${hex(b.paint)}"></span><span class="nm h">${esc(b.name)}</span>
   <span class="st">${cur ? 'RIDING' : owned ? 'OWNED' : num(b.price)}</span><span class="kd">${esc(b.kind)}</span>
 </button>`;

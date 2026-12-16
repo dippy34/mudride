@@ -31,6 +31,9 @@ const GRADE_SUB: Record<LandGrade, string> = {
   crashed: '',
 };
 
+/** Came down past the landing ramp, on the flat. */
+const LONG_SUB = 'too fast in: you flew past the landing';
+
 function sizeText(f: Feature): string {
   if (f.kind === 'drop') return `${Math.max(1, Math.round((f.height ?? 1) * 10) / 10)} m`;
   return `${Math.max(1, Math.round(f.gap ?? 1))} m`;
@@ -178,20 +181,20 @@ export class FeatureHud {
   }
 
   /** Record how a feature went and show the verdict. */
-  resolve(index: number, grade: LandGrade, points = 0): void {
+  resolve(index: number, grade: LandGrade, points = 0, long = false): void {
     if (index >= 0 && index < this.feats.length) {
       // A later, better attempt (after a reset) replaces the earlier one.
       this.grades[index] = grade;
       this.points[index] = points;
       this.pipEls[index].className = `k-${this.feats[index].kind} r-${grade}`;
     }
-    this.verdict(grade, points);
+    this.verdict(grade, points, long);
   }
 
-  /** Landing verdict without a feature (natural lips, hops). */
-  verdict(grade: LandGrade, points = 0): void {
+  /** Landing verdict; also used without a feature (natural lips, hops). `long`: came down past the landing. */
+  verdict(grade: LandGrade, points = 0, long = false): void {
     this.popBig.textContent = GRADE_TEXT[grade];
-    const sub = GRADE_SUB[grade];
+    const sub = long && (grade === 'heavy' || grade === 'clean') ? LONG_SUB : GRADE_SUB[grade];
     this.popSub.textContent = points > 0 ? `+${points.toLocaleString('en-US')}${sub ? ' · ' + sub : ''}` : sub;
     this.pop.className = `fx-pop r-${grade}`;
     void this.pop.offsetWidth;

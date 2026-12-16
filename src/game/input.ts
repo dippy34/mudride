@@ -156,7 +156,11 @@ export class Input {
 
   private onKey(e: KeyboardEvent, down: boolean): void {
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+      // A focused slider keeps its own keys, but Esc still has to lead back out of the screen.
+      if (down && !e.repeat && e.code === 'Escape') this.actions.add('pause');
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if (down) {

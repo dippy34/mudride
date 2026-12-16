@@ -2,10 +2,10 @@
 // loaded on this device. The authoritative value is measured again every time a trail loads.
 // Regenerate with: npx tsx tools/paces.ts
 export const PACE_TABLE: Record<string, number> = {
-  pinecrest: 92.4,
-  amber: 149.1,
-  cinder: 102.4,
-  mossback: 152.6,
-  frostline: 137.6,
-  midnight: 106.4,
+  pinecrest: 98.2,
+  amber: 101.6,
+  cinder: 102.6,
+  mossback: 117.9,
+  frostline: 96.8,
+  midnight: 88.2,
 };
