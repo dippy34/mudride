@@ -89,6 +89,24 @@ function describeTrail(world: World): void {
   const counts: Record<string, number> = {};
   for (const f of t.features) counts[f.kind] = (counts[f.kind] ?? 0) + 1;
   console.log('  features: ' + Object.entries(counts).map(([k, v]) => `${k}×${v}`).join(', '));
+  {
+    // How densely the trail is built: the jumps, the first one and the longest stretch without any.
+    const jumps = t.features.filter((f) => f.kind === 'table' || f.kind === 'double' || f.kind === 'drop');
+    let quiet = 0;
+    let from = 0;
+    for (const f of jumps) {
+      quiet = Math.max(quiet, (f.lipS ?? f.s0) - from);
+      from = f.rampS1 ?? f.s1;
+    }
+    quiet = Math.max(quiet, t.finishS - from);
+    const gaps = jumps.filter((f) => f.kind !== 'drop').map((f) => f.gap ?? 0).sort((a, b) => a - b);
+    const falls = jumps.filter((f) => f.kind === 'drop').map((f) => f.height ?? 0).sort((a, b) => a - b);
+    console.log(
+      `  jumps: ${jumps.length} (first lip at ${jumps.length ? (jumps[0].lipS ?? 0).toFixed(0) : '-'} m, longest stretch without one ${quiet.toFixed(0)} m)` +
+        (gaps.length ? `, gaps ${gaps[0].toFixed(1)}..${gaps[gaps.length - 1].toFixed(1)} m (median ${gaps[gaps.length >> 1].toFixed(1)})` : '') +
+        (falls.length ? `, drops ${falls[0].toFixed(1)}..${falls[falls.length - 1].toFixed(1)} m` : ''),
+    );
+  }
   if (verbose) {
     for (const f of t.features) {
       if (f.kind === 'table' || f.kind === 'double' || f.kind === 'drop') {

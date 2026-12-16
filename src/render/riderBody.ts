@@ -303,13 +303,21 @@ export interface RiderDraw {
   footFwd?: V3[];
 }
 
+/** What an onboard camera needs out of its way: nothing, the head, or the head and trunk. */
+export type OnboardView = 'none' | 'helmet' | 'chest';
+
 export class RiderBody {
   readonly group = new THREE.Group();
   readonly body: THREE.Mesh;
   readonly head: THREE.Mesh;
+  /** The arms and legs alone, shown in place of `body` for the chest camera. */
+  readonly limbs: THREE.Mesh;
   /** World position and facing of the head after the last draw. */
   readonly headPos = new THREE.Vector3();
   readonly headDir = new THREE.Vector3(0, 0, 1);
+  /** World position of the breastbone, and the way the chest faces. */
+  readonly chestPos = new THREE.Vector3();
+  readonly chestDir = new THREE.Vector3(0, 0, 1);
 
   private pos: Float32Array;
   private attr: THREE.BufferAttribute;
@@ -370,6 +378,10 @@ export class RiderBody {
     const n1 = sb.ring(NL, k.dark, SURF.cloth);
     sb.band(n0, n1, NL);
     this.neck.push(n0, n1);
+    // A small hip pack across the small of the back.
+    this.pack = sb.rigid(merge([tag(rbox(0.18, 0.085, 0.07, 0.026), k.pad, SURF.cloth), tag(rbox(0.1, 0.03, 0.02, 0.008, 0, 0.012, -0.038), k.dark, SURF.cloth)]));
+    // Everything so far is trunk; the chest camera draws only what follows.
+    const trunkEnd = sb.idx.length;
 
     // --- Limbs ------------------------------------------------------------------------------------
     const R = (first: number, rx: number, ri = rx, ro = rx): RingRef => ({ first, rx, ri, ro });
@@ -489,9 +501,6 @@ export class RiderBody {
         this.shoes.push(sb.rigid(merge(parts)));
       }
     }
-    // Hip pack across the small of the back.
-    this.pack = sb.rigid(merge([tag(rbox(0.18, 0.085, 0.07, 0.026), k.pad, SURF.cloth), tag(rbox(0.1, 0.03, 0.02, 0.008, 0, 0.012, -0.038), k.dark, SURF.cloth)]));
-
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(sb.n * 3);
     this.attr = new THREE.BufferAttribute(this.pos, 3);
@@ -504,8 +513,30 @@ export class RiderBody {
     geo.setIndex(sb.idx);
     this.body = new THREE.Mesh(geo, mat);
     this.body.frustumCulled = false;
+    // The same buffers again, drawn from the first limb triangle on.
+    const limbGeo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color', 'uv']) limbGeo.setAttribute(name, geo.getAttribute(name));
+    limbGeo.setIndex(geo.index);
+    limbGeo.setDrawRange(trunkEnd, sb.idx.length - trunkEnd);
+    this.limbs = new THREE.Mesh(limbGeo, mat);
+    this.limbs.frustumCulled = false;
+    this.limbs.visible = false;
+    this.limbs.userData.noShadow = true;
     this.head = new THREE.Mesh(buildHelmet(k), mat);
-    this.group.add(this.body, this.head);
+    this.group.add(this.body, this.limbs, this.head);
+  }
+
+  /**
+   * Clear the view for an onboard camera. Hidden parts only leave the main view (layer 0): they stay
+   * in the shadow pass, so the rider's shadow keeps its head and trunk.
+   */
+  setOnboard(view: OnboardView): void {
+    if (view === 'none') this.head.layers.enable(0);
+    else this.head.layers.disable(0);
+    const chest = view === 'chest';
+    if (chest) this.body.layers.disable(0);
+    else this.body.layers.enable(0);
+    this.limbs.visible = chest;
   }
 
   private ring(r: RingRef, c: V3, X: V3, Z: V3): void {
@@ -684,6 +715,8 @@ export class RiderBody {
     this.head.position.copy(head).add(this.origin);
     this.headPos.copy(this.head.position);
     this.headDir.copy(hf);
+    this.chestPos.copy(top).addScaledVector(trunkFwd, 0.12).addScaledVector(trunkUp, -0.1).add(this.origin);
+    this.chestDir.copy(trunkFwd);
     // Neck, from the collar up into the helmet.
     {
       const r0: RingRef = { first: this.neck[0], rx: 0.068, ri: 0.068, ro: 0.068 };
@@ -728,6 +761,7 @@ export class RiderBody {
     }
 
     this.body.position.copy(this.origin);
+    this.limbs.position.copy(this.origin);
     this.attr.needsUpdate = true;
   }
 
