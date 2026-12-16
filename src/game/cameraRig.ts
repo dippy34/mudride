@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, lerp, smoothstep } from '../core/math';
 import { BikePose } from '../sim/pose';
+import { SPECIES, SpeciesShape } from '../render/species';
+import { TreeSpecies } from '../sim/levels';
+import { TreeSet } from '../sim/scatter';
 import { Terrain } from '../sim/terrain';
 import { Trail } from '../sim/trail';
 
@@ -10,6 +13,9 @@ export type CamMode = 'chase' | 'far' | 'first' | 'orbit' | 'replay' | 'crash';
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const spot = { x: 0, y: 0, z: 0 };
+const mark = { x: 0, y: 0, z: 0 };
+const where = { s: 0, d: 0, dist: 0 };
 
 export class CameraRig {
   mode: CamMode = 'chase';
@@ -35,15 +41,27 @@ export class CameraRig {
   private replayCount = 0;
   private pitchSmooth = 0;
 
+  private trees: TreeSet | null = null;
+  private shapes: SpeciesShape[] = [];
+  /** Indices of the trees around the current replay shot. */
+  private near: number[] = [];
+
   constructor(
     readonly camera: THREE.PerspectiveCamera,
     private terrain: Terrain,
     private trail: Trail,
-  ) {}
+    trees: TreeSet | null = null,
+    kinds: TreeSpecies[] = [],
+  ) {
+    this.trees = trees;
+    this.shapes = kinds.map((k) => SPECIES[k]);
+  }
 
-  setWorld(terrain: Terrain, trail: Trail): void {
+  setWorld(terrain: Terrain, trail: Trail, trees: TreeSet | null = null, kinds: TreeSpecies[] = []): void {
     this.terrain = terrain;
     this.trail = trail;
+    this.trees = trees;
+    this.shapes = kinds.map((k) => SPECIES[k]);
     this.fresh = true;
   }
 
@@ -131,18 +149,19 @@ export class CameraRig {
       const dz = p.z - this.replayPos.z;
       const d = Math.hypot(dx, dz);
       const receding = dx * vx + dz * vz > 0;
-      if (this.fresh || time > this.replayUntil || (receding && d > 46) || d > 120) {
+      // A fixed shot also ends once the rider is well past it.
+      if (this.fresh || time > this.replayUntil || (this.replayStyle !== 2 && ((receding && d > 46) || d > 120))) {
         this.pickReplaySpot(p, vx, vz, time);
       }
       if (this.replayStyle === 2) {
-        // Low tracking shot alongside the bike.
+        // Tracking shot just ahead of the bike, at hip height so the verge grass stays below the lens.
         const want = speed > 2 ? Math.atan2(vx, vz) : p.yaw;
         this.heading = dampAngle(this.heading, want, 3, dt);
         const sx = Math.sin(this.heading);
         const cz = Math.cos(this.heading);
         const side = this.replayCount % 2 === 0 ? 1 : -1;
-        tmp.set(p.x + cz * side * 3.4 + sx * 2.2, p.y - 0.55, p.z - sx * side * 3.4 + cz * 2.2);
-        const g = this.ground(tmp.x, tmp.z) + 0.4;
+        tmp.set(p.x + cz * side * 2.7 + sx * 2.6, p.y + 0.1, p.z - sx * side * 2.7 + cz * 2.6);
+        const g = this.ground(tmp.x, tmp.z) + 1.0;
         if (tmp.y < g) tmp.y = g;
         this.pos.lerp(tmp, k(6));
         this.look.lerp(tmp2.set(p.x, p.y - 0.4, p.z), k(14));
@@ -175,23 +194,127 @@ export class CameraRig {
     this.fresh = false;
   }
 
+  /** Radius (m) of a tree's crown at world height y, 0 above or below it. */
+  private crownRadius(i: number, y: number): number {
+    const t = this.trees as TreeSet;
+    const sh = this.shapes[t.species[i]];
+    if (!sh) return 0;
+    const sc = t.scale[i];
+    const top = sh.height * sc;
+    const base = sh.crownBase * top;
+    const h = y - t.y[i];
+    if (h > top || h < base - 0.5) return 0;
+    const r = sh.crown * sc;
+    return sh.kind === 'conifer' ? r * (1 - clamp((h - base) / (top - base), 0, 0.95)) : r;
+  }
+
+  private gatherTrees(x: number, z: number, range: number): void {
+    const t = this.trees;
+    this.near.length = 0;
+    if (!t) return;
+    for (let i = 0; i < t.count; i++) {
+      const dx = t.x[i] - x;
+      if (dx > range || dx < -range) continue;
+      const dz = t.z[i] - z;
+      if (dz > range || dz < -range) continue;
+      this.near.push(i);
+    }
+  }
+
+  /** Free space (m) between a point and the nearest trunk or crown; 0 when inside one. */
+  private treeRoom(x: number, y: number, z: number): number {
+    const t = this.trees;
+    if (!t) return 99;
+    let room = 99;
+    for (const i of this.near) {
+      const h = y - t.y[i];
+      if (h < -1) continue;
+      const r = Math.hypot(t.x[i] - x, t.z[i] - z) - Math.max(this.crownRadius(i, y), 0.5 * t.scale[i]);
+      if (r < room) room = r;
+    }
+    return Math.max(0, room);
+  }
+
+  /** True when neither the ground nor a tree crown gets into the line between two points. */
+  private clearLine(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    for (let i = 1; i < 10; i++) {
+      const k = i / 10;
+      if (this.ground(lerp(ax, bx, k), lerp(az, bz, k)) + 0.3 > lerp(ay, by, k)) return false;
+    }
+    const t = this.trees;
+    if (!t) return true;
+    const ex = bx - ax;
+    const ez = bz - az;
+    const len2 = ex * ex + ez * ez || 1;
+    for (const i of this.near) {
+      const k = clamp(((t.x[i] - ax) * ex + (t.z[i] - az) * ez) / len2, 0, 1);
+      const dist = Math.hypot(t.x[i] - (ax + ex * k), t.z[i] - (az + ez * k));
+      if (dist > 6) continue;
+      if (dist < this.crownRadius(i, lerp(ay, by, k)) * 0.85) return false;
+    }
+    return true;
+  }
+
   private pickReplaySpot(p: BikePose, vx: number, vz: number, time: number): void {
     this.replayCount++;
     const style = this.replayCount % 4;
     this.replayStyle = style === 3 ? 2 : style === 1 ? 1 : 0;
-    this.replayUntil = time + (this.replayStyle === 2 ? 4.5 : 7);
-    const speed = Math.hypot(vx, vz);
-    const loc = { s: 0, d: 0, dist: 0 };
-    this.trail.locate(p.x, p.z, -1, loc);
-    const ahead = clamp(speed * 1.9, 14, 42);
-    const s = Math.min(loc.s + ahead, this.trail.finishS + 20);
-    const side = this.replayCount % 2 === 0 ? 1 : -1;
-    const off = this.replayStyle === 1 ? 13 + (this.replayCount % 3) * 4 : 5.5 + (this.replayCount % 3) * 1.5;
-    const o = { x: 0, y: 0, z: 0 };
-    this.trail.pointAt(s, side * off, o);
-    const g = this.ground(o.x, o.z);
-    this.replayPos.set(o.x, g + (this.replayStyle === 1 ? 5.5 : 1.1 + (this.replayCount % 2) * 0.8), o.z);
     this.heading = Math.atan2(vx, vz);
-    if (this.replayStyle !== 2) this.look.set(p.x, p.y - 0.3, p.z);
+    if (this.replayStyle !== 2) {
+      // Fixed shot: try a handful of spots beside the trail ahead and keep the one that sees the
+      // most of the pass. Style 1 is a crane over the edge of the tread, style 0 a tripod in the
+      // verge or a little way into the woods.
+      const trail = this.trail;
+      const speed = Math.hypot(vx, vz);
+      const high = this.replayStyle === 1;
+      trail.locate(p.x, p.z, -1, where);
+      const s0 = where.s;
+      const ahead = clamp(speed * 1.9, 14, 42);
+      const side0 = this.replayCount % 2 === 0 ? 1 : -1;
+      const base = high ? 13 + (this.replayCount % 3) * 4 : 5.5 + (this.replayCount % 3) * 1.5;
+      this.gatherTrees(p.x + Math.sin(this.heading) * ahead * 0.6, p.z + Math.cos(this.heading) * ahead * 0.6, 75);
+      let best = -1e9;
+      let bestSeen = 0;
+      let n = 0;
+      for (const ds of [0, 5, -5]) {
+        const s = Math.min(s0 + ahead + ds, trail.finishS + 20);
+        const hw = trail.sample(trail.halfWidth, s);
+        const spots = high
+          ? [
+              [base, 5.5],
+              [hw + 0.7, 4.6 + (this.replayCount % 3) * 0.7],
+              [base * 0.6, 5.5],
+            ]
+          : [
+              [base, 1.6 + (this.replayCount % 2) * 0.7],
+              [hw + 1.4, 1.5 + (this.replayCount % 2) * 0.5],
+              [base + 2.5, 2.2],
+            ];
+        for (const [off, lift] of spots) {
+          for (const side of [side0, -side0]) {
+            trail.pointAt(s, side * off, spot);
+            const y = this.ground(spot.x, spot.z) + lift;
+            let seen = 0;
+            for (let j = 0; j < 5; j++) {
+              const sj = Math.min(s0 + ahead * (0.1 + 0.3 * j), trail.finishS + 30);
+              trail.pointAt(sj, 0, mark);
+              if (this.clearLine(spot.x, y, spot.z, mark.x, this.ground(mark.x, mark.z) + 0.9, mark.z)) seen++;
+            }
+            const room = this.treeRoom(spot.x, y, spot.z);
+            const score = seen * 10 - (room < 1 ? 60 : 0) - n * 0.4;
+            n++;
+            if (score > best) {
+              best = score;
+              bestSeen = seen;
+              this.replayPos.set(spot.x, y, spot.z);
+            }
+          }
+        }
+      }
+      // Nothing with a decent view here (a gully, a wall of trunks): ride along instead.
+      if (bestSeen < 3 || best < 0) this.replayStyle = 2;
+      else this.look.set(p.x, p.y - 0.3, p.z);
+    }
+    this.replayUntil = time + (this.replayStyle === 2 ? 4.5 : 7);
   }
 }

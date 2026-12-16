@@ -853,6 +853,8 @@ button {
   text-align: center;
   pointer-events: none;
   white-space: nowrap;
+  /* Only the show / hold animations make it visible. */
+  opacity: 0;
 }
 .flash .big {
   font-size: clamp(40px, 11vh, 130px);
@@ -987,6 +989,12 @@ button {
 }
 .replaybar.on {
   display: flex;
+}
+/* Fixed-width digits so the Done button does not shuffle about as the clock runs. */
+.replaybar [data-q='replayTime'] {
+  font-variant-numeric: tabular-nums;
+  min-width: 9.5em;
+  text-align: center;
 }
 .rec {
   color: var(--bad);

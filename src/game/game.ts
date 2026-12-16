@@ -148,6 +148,7 @@ export class Game {
   private attractTimer = 0;
   private garage = false;
   private replayT = 0;
+  private simDt = 0;
   private replayPrev = new THREE.Vector3();
   private results: ResultsData | null = null;
   private photo = false;
@@ -434,8 +435,9 @@ export class Game {
     this.fx.leaf.copy(linearColor(env.biome === 'autumn' ? 0xd8862a : 0x6a7a3a));
     this.audio.setAmbience(env.biome, env.night, env.rain, env.wind);
     this.audio.setMood(level.mood);
-    if (this.rig) this.rig.setWorld(world.terrain, trail);
-    else this.rig = new CameraRig(this.gfx.camera, world.terrain, trail);
+    const kinds = world.level.env.trees.map((t) => t.species);
+    if (this.rig) this.rig.setWorld(world.terrain, trail, world.scatter.trees, kinds);
+    else this.rig = new CameraRig(this.gfx.camera, world.terrain, trail, world.scatter.trees, kinds);
     this.rig.baseFov = this.store.data.settings.fov;
     this.modelKey = '';
     this.setBike(this.debug.bike ?? this.store.data.bike);
@@ -801,6 +803,7 @@ export class Game {
   private stepSim(dt: number, driver: 'player' | 'bot' | 'idle', live: boolean): void {
     const session = this.session as Session;
     const bike = session.bike;
+    const accBefore = this.acc;
     this.acc += dt;
     let n = 0;
     const maxSteps = MAX_STEPS * (this.debug.speed ?? 1);
@@ -832,6 +835,8 @@ export class Game {
       if (live && this.state === 'ride' && session.state !== 'countdown') this.runGhost.add(session.time, this.poseCur);
     }
     if (n >= maxSteps) this.acc = 0;
+    // How far the drawn pose moved on in sim time: less than dt when the step limit bit.
+    this.simDt = Math.max(0, n * H + this.acc - accBefore);
     lerpPose(this.posePrev, this.poseCur, clamp(this.acc / H, 0, 1), this.pose);
   }
 
@@ -1374,7 +1379,7 @@ export class Game {
     this.rideFx(dt, b.vx, b.vz, b.slip);
     this.updateCamera(dt, b.vx, b.vy, b.vz);
     this.updateGhost(dt);
-    if (session.state === 'running') this.recording.add(dt, this.pose);
+    if (session.state === 'running') this.recording.add(this.simDt, this.pose);
     this.audio.update(dt, this.ragdoll.active || session.state === 'countdown' ? null : this.ride);
 
     // HUD.
@@ -1435,7 +1440,7 @@ export class Game {
     if (this.ghostModel) this.ghostModel.group.visible = false;
     this.audio.update(dt, this.state === 'finish' && !this.ragdoll.active ? this.ride : null);
     if (this.state === 'finish') {
-      if (session.state !== 'crashed') this.recording.add(dt, this.pose);
+      if (session.state !== 'crashed' && dt > 0) this.recording.add(this.simDt, this.pose);
       this.ui.hud(this.hudState, dt);
       this.finishTimer += dt;
       const skip = this.finishTimer > 0.8 && this.input.take('confirm');

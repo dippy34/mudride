@@ -1,40 +1,66 @@
 // Run recording. Full poses at 30 Hz feed the instant replay; a slimmer 10 Hz track is what gets
 // saved as a ghost.
 import { angleDelta, lerp } from '../core/math';
-import { BikePose, POSE_SIZE, lerpPose, newPose, readPose, writePose } from '../sim/pose';
+import { BikePose, POSE_SIZE, copyPose, lerpPose, newPose, readPose, writePose } from '../sim/pose';
 
 const RATE = 30;
 
 export class Recording {
   private data = new Float32Array(POSE_SIZE * RATE * 60);
   frames = 0;
-  private acc = 0;
+  /** Recorded time of the last pose handed in. */
+  private t = 0;
+  private started = false;
+  private last = newPose();
+  private tmp = newPose();
   private a = newPose();
   private b = newPose();
 
   clear(): void {
     this.frames = 0;
-    this.acc = 0;
+    this.t = 0;
+    this.started = false;
   }
 
   get duration(): number {
     return Math.max(0, (this.frames - 1) / RATE);
   }
 
-  /** Call every rendered frame; samples at a fixed rate. */
-  add(dt: number, p: BikePose): void {
-    this.acc += dt;
-    if (this.frames > 0 && this.acc < 1 / RATE) return;
-    this.acc = this.frames === 0 ? 0 : this.acc - 1 / RATE;
-    if (this.acc > 1 / RATE) this.acc = 0;
+  private write(p: BikePose): boolean {
     if ((this.frames + 1) * POSE_SIZE > this.data.length) {
-      if (this.frames > RATE * 60 * 12) return;
+      if (this.frames > RATE * 60 * 12) return false;
       const n = new Float32Array(this.data.length * 2);
       n.set(this.data);
       this.data = n;
     }
     writePose(p, this.data, this.frames * POSE_SIZE);
     this.frames++;
+    return true;
+  }
+
+  /**
+   * Call every rendered frame with the time the pose moved on by. Samples land on a fixed 30 Hz
+   * grid whatever the frame rate, so a run recorded at 20 fps plays back at the speed it was ridden.
+   */
+  add(dt: number, p: BikePose): void {
+    if (!this.started) {
+      this.started = true;
+      this.t = 0;
+      this.write(p);
+      copyPose(p, this.last);
+      return;
+    }
+    if (!(dt > 0)) return;
+    const t0 = this.t;
+    const t1 = t0 + dt;
+    // A respawn is a cut: no blending across it.
+    const jump = Math.hypot(p.x - this.last.x, p.y - this.last.y, p.z - this.last.z) > Math.max(3, 60 * dt);
+    while (this.frames / RATE <= t1 + 1e-9) {
+      const k = jump ? 1 : (this.frames / RATE - t0) / dt;
+      if (!this.write(k >= 1 ? p : lerpPose(this.last, p, Math.max(k, 0), this.tmp))) break;
+    }
+    copyPose(p, this.last);
+    this.t = t1;
   }
 
   sample(t: number, out: BikePose): BikePose {
