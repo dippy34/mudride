@@ -529,6 +529,21 @@ button {
   color: #14100d;
   border-color: transparent;
 }
+.help-lead {
+  margin: 0 0 0.9em;
+  font-size: 1.06em;
+  line-height: 1.45;
+  color: var(--ink, #f4f1ea);
+  opacity: 0.92;
+}
+.help-h {
+  font-size: 1.35em;
+  margin: 0.9em 0 0.35em;
+  letter-spacing: 0.04em;
+}
+.help-h:first-of-type {
+  margin-top: 0;
+}
 .help-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

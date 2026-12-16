@@ -144,6 +144,73 @@ class Builder {
     }
   }
 
+  /**
+   * One tier of a conifer: a cone whose rim is scalloped into drooping bough tips. The hidden apex is
+   * dark and the tips are light, so every tier reads as sitting in the shade of the one above it.
+   */
+  tier(yBase: number, yTop: number, rad: number, segs: number, rng: Rng, sway: number, shadeIn: number, shadeTip: number, snow: number, offX = 0, offZ = 0): void {
+    const a0 = rng.range(0, TAU);
+    const h = Math.max(yTop - yBase, 0.05);
+    const base = this.pos.length / 3;
+    this.vert(offX, yTop, offZ, 0, 1, 0, 0.25, 1, 1, sway, shadeIn, snow);
+    const up = clamp((rad / h) * 0.85 + 0.3, 0.3, 1.6);
+    for (let i = 0; i < segs; i++) {
+      const a = a0 + ((i + rng.range(-0.16, 0.16)) / segs) * TAU;
+      const tip = i % 2 === 0;
+      const r = rad * (tip ? rng.range(0.94, 1.12) : rng.range(0.62, 0.76));
+      const y = yBase + (tip ? -0.1 * h * rng.range(0.5, 1.5) : 0.15 * h);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const nl = Math.hypot(1, up);
+      this.vert(offX + ca * r, y, offZ + sa * r, ca / nl, up / nl, sa / nl, 0.02 + 0.46 * (i / segs), 0, 1, sway, tip ? shadeTip : lerp(shadeIn, shadeTip, 0.55), snow);
+    }
+    for (let i = 0; i < segs; i++) this.tris(base, base + 1 + ((i + 1) % segs), base + 1 + i);
+  }
+
+  /**
+   * A soft foliage mass: a lumpy ellipsoid. Normals lean away from the crown centre (cx, cy, cz) so a
+   * crown built from several of them shades as one rounded volume.
+   */
+  blob(px: number, py: number, pz: number, rx: number, ry: number, rz: number, rng: Rng, sway: number, shadeLo: number, shadeHi: number, snow: number, cx: number, cy: number, cz: number): void {
+    const segs = 6;
+    const rings = 4;
+    const base = this.pos.length / 3;
+    const jit: number[] = [];
+    for (let k = 0; k < segs * (rings + 1); k++) jit.push(rng.range(0.84, 1.16));
+    const spin = rng.range(0, TAU);
+    for (let j = 0; j <= rings; j++) {
+      const phi = (j / rings) * Math.PI;
+      for (let i = 0; i <= segs; i++) {
+        const th = spin + (i / segs) * TAU;
+        const q = j === 0 || j === rings ? 1 : jit[j * segs + (i % segs)];
+        const ux = Math.sin(phi) * Math.cos(th);
+        const uy = Math.cos(phi);
+        const uz = Math.sin(phi) * Math.sin(th);
+        const x = px + ux * rx * q;
+        const y = py + uy * ry * q;
+        const z = pz + uz * rz * q;
+        let nx = ux * 0.5 + (x - cx) * 0.22;
+        let ny = uy * 0.5 + (y - cy) * 0.22 + 0.12;
+        let nz = uz * 0.5 + (z - cz) * 0.22;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+        const sh = lerp(shadeLo, shadeHi, clamp(uy * 0.6 + 0.5, 0, 1));
+        this.vert(x, y, z, nx, ny, nz, 0.02 + 0.46 * (i / segs), j / rings, 1, sway * clamp(0.5 + 0.5 * uy, 0.2, 1), sh, snow);
+      }
+    }
+    const row = segs + 1;
+    for (let j = 0; j < rings; j++) {
+      for (let i = 0; i < segs; i++) {
+        const a = base + j * row + i;
+        const b2 = a + row;
+        if (j > 0) this.tris(a, a + 1, b2);
+        if (j < rings - 1) this.tris(a + 1, b2 + 1, b2);
+      }
+    }
+  }
+
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
@@ -163,32 +230,23 @@ function buildConifer(sp: SpeciesShape, rng: Rng, b: Builder): void {
   const H = sp.height;
   const R = sp.crown;
   const r0 = 0.105 + H * 0.0075;
-  b.tube(0, -0.6, 0, 0, 0.9, 0, r0 * 1.4, r0, 8, 0, 0.02);
-  b.tube(0, 0.9, 0, 0, H * 0.55, 0, r0, r0 * 0.6, 7, 0.02, 0.3);
-  b.tube(0, H * 0.55, 0, 0, H * 0.97, 0, r0 * 0.6, 0.035, 5, 0.3, 1);
+  b.tube(0, -0.6, 0, 0, 0.9, 0, r0 * 1.45, r0, 8, 0, 0.02);
+  b.tube(0, 0.9, 0, 0, H * 0.6, 0, r0, r0 * 0.55, 7, 0.02, 0.3);
   const y0 = H * sp.crownBase;
   const pine = sp.crownBase > 0.35;
-  const layers = pine ? 9 : 15;
-  const gap = (H * 0.965 - y0) / layers;
-  for (let k = 0; k < layers; k++) {
-    const t = (k + rng.range(0.1, 0.5)) / layers;
-    const y = lerp(y0, H * 0.965, Math.pow(t, 0.92));
-    // Pines carry a rounded crown high up; spruces, firs and cedars are a long cone.
-    const prof = pine ? Math.pow(Math.sin(Math.PI * clamp(0.16 + 0.84 * t, 0, 1)), 0.6) * (1 - 0.25 * t) : Math.pow(1 - t, 0.78) * (0.92 + 0.08 * Math.sin(k * 2.4)) + 0.05;
-    const rad = Math.max(0.42, R * prof * rng.range(0.9, 1.08));
-    const droop = pine ? lerp(0.16, -0.1, t) : lerp(0.4, 0.8, t);
-    const segs = t > 0.8 ? 6 : pine ? 8 : 9;
-    b.skirt(y, rad, droop, segs, rng, 0.35 + 0.65 * t, lerp(0.8, 1, t), 1);
-    // A shorter ring underneath fills the crown when seen from the side and from below. It adds
-    // nothing to the tree's shadow, so the shadow pass skips it.
-    b.cast = false;
-    if (t < 0.86) b.skirt(y - gap * (pine ? 0.4 : 0.5), rad * 0.7, droop * 1.2 + 0.12, Math.max(5, segs - 3), rng, 0.35 + 0.65 * t, lerp(0.58, 0.85, t), 0.5);
-    b.cast = true;
-  }
-  // Leader.
-  for (let j = 0; j < 3; j++) {
-    const a = (j / 3) * TAU;
-    b.card(0, H * 0.9, 0, 0, 1, 0, Math.cos(a), 0, Math.sin(a), H * 0.11, 0.3, 0, H * 0.8, 0, 1, 0.8, 1, 0.6);
+  const n = pine ? 5 : 8;
+  const span = H - y0;
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1);
+    // Pines carry a rounded crown high on a bare trunk; spruces, firs and cedars are a long cone.
+    const prof = pine ? Math.pow(Math.sin(Math.PI * clamp(0.2 + 0.72 * t, 0, 1)), 0.7) * (1 - 0.3 * t) + 0.08 : Math.pow(1 - t, 0.82) * 0.94 + 0.09;
+    const rad = Math.max(0.35, R * prof * rng.range(0.92, 1.08));
+    const yB = y0 + span * (pine ? 0.78 : 0.86) * t;
+    const hTier = (span / n) * (pine ? 1.7 : 2.3) * (1 - 0.25 * t);
+    const yT = Math.min(H * 1.02, yB + hTier);
+    const segs = t > 0.72 ? 8 : pine ? 10 : 12;
+    const off = pine ? 0.35 : 0.12;
+    b.tier(yB, yT, rad, segs, rng, 0.3 + 0.7 * t, lerp(0.02, 0.3, t), lerp(0.55, 1, t), 1, rng.range(-off, off) * (1 - t), rng.range(-off, off) * (1 - t));
   }
 }
 
@@ -200,62 +258,33 @@ function buildBroadleaf(sp: SpeciesShape, rng: Rng, b: Builder, bushy: boolean):
   // Trunk with a gentle lean.
   const lean = rng.range(-0.06, 0.06);
   const lean2 = rng.range(-0.06, 0.06);
-  b.tube(0, -0.5, 0, lean * y0, y0, lean2 * y0, r0 * 1.2, r0 * 0.8, 6, 0, 0.15);
+  b.tube(0, -0.5, 0, lean * y0, y0, lean2 * y0, r0 * 1.25, r0 * 0.8, 7, 0, 0.15);
   const cx = lean * H * 0.7;
   const cz = lean2 * H * 0.7;
-  const cyc = lerp(y0, H, 0.52);
-  const ry = (H - y0) * 0.56;
-  b.tube(lean * y0, y0, lean2 * y0, cx, H * 0.86, cz, r0 * 0.8, 0.03, 5, 0.15, 0.8);
-  const limbs = bushy ? 3 : 5;
+  const cyc = lerp(y0, H, bushy ? 0.42 : 0.5);
+  const ry = (H - y0) * 0.5;
+  b.tube(lean * y0, y0, lean2 * y0, cx, H * 0.8, cz, r0 * 0.8, 0.04, 5, 0.15, 0.8);
+  const limbs = bushy ? 2 : 4;
   for (let i = 0; i < limbs; i++) {
     const a = rng.range(0, TAU);
-    const hy = lerp(y0, H * 0.7, (i + 0.5) / limbs);
-    const ex = cx + Math.cos(a) * R * 0.7;
-    const ez = cz + Math.sin(a) * R * 0.7;
-    b.tube(lerp(lean * y0, cx, 0.3), hy, lerp(lean2 * y0, cz, 0.3), ex, hy + R * 0.55, ez, r0 * 0.42, 0.02, 4, 0.3, 0.9);
+    const hy = lerp(y0 * 0.9, H * 0.6, (i + 0.5) / limbs);
+    b.tube(lerp(lean * y0, cx, 0.3), hy, lerp(lean2 * y0, cz, 0.3), cx + Math.cos(a) * R * 0.6, hy + R * 0.5, cz + Math.sin(a) * R * 0.6, r0 * 0.4, 0.03, 4, 0.3, 0.9);
   }
-  const cards = bushy ? 34 : 58;
-  for (let i = 0; i < cards; i++) {
-    // Points on an ellipsoid shell, denser on top.
-    const u = rng.range(-0.55, 1);
-    const a = rng.range(0, TAU);
-    const rr = Math.sqrt(Math.max(0, 1 - u * u));
-    const shell = rng.range(0.55, 1);
-    const px = cx + Math.cos(a) * rr * R * shell;
-    const py = cyc + u * ry * shell;
-    const pz = cz + Math.sin(a) * rr * R * shell;
-    const size = rng.range(0.75, 1.25) * (bushy ? 0.85 : 1.15) * Math.max(0.7, R * 0.36);
-    // Card faces roughly outwards with a random twist.
-    let nx = px - cx;
-    let ny = (py - cyc) * 0.6 + 0.2;
-    let nz = pz - cz;
-    const nl = Math.hypot(nx, ny, nz) || 1;
-    nx /= nl;
-    ny /= nl;
-    nz /= nl;
-    // Two tangents.
-    let tx = -nz;
-    const ty = 0;
-    let tz = nx;
-    const tl = Math.hypot(tx, tz) || 1;
-    tx /= tl;
-    tz /= tl;
-    const bx = ny * tz - nz * ty;
-    const by = nz * tx - nx * tz;
-    const bz = nx * ty - ny * tx;
-    const tw = rng.range(-0.6, 0.6);
-    const c = Math.cos(tw);
-    const s = Math.sin(tw);
-    const d1x = tx * c + bx * s;
-    const d1y = ty * c + by * s;
-    const d1z = tz * c + bz * s;
-    const d2x = -tx * s + bx * c;
-    const d2y = -ty * s + by * c;
-    const d2z = -tz * s + bz * c;
-    const depth = clamp((shell - 0.55) / 0.45, 0, 1);
-    const sh = lerp(0.42, 1, depth) * lerp(0.72, 1, clamp((u + 0.55) / 1.55, 0, 1));
-    b.card(px - d2x * size * 0.5, py - d2y * size * 0.5, pz - d2z * size * 0.5, d2x, d2y, d2z, d1x, d1y, d1z, size, size * 0.5, cx, cyc - ry * 0.25, cz, 0.6 + 0.4 * depth, sh, sh, 0.6);
+  // Crown: one core mass and a ring of lobes around and above it.
+  const lobes = bushy ? 3 : 6;
+  b.blob(cx, cyc, cz, R * 0.74, ry * 0.86, R * 0.74, rng, 0.5, 0.12, 0.72, 0.6, cx, cyc - ry * 0.3, cz);
+  for (let i = 0; i < lobes; i++) {
+    const a = (i / lobes) * TAU + rng.range(-0.3, 0.3);
+    const up = rng.range(-0.38, 0.62);
+    const out = R * rng.range(0.42, 0.62) * Math.sqrt(1 - up * up * 0.6);
+    const size = R * rng.range(0.42, 0.6);
+    const px = cx + Math.cos(a) * out;
+    const py = cyc + up * ry * 0.9;
+    const pz = cz + Math.sin(a) * out;
+    const top = clamp(up * 0.5 + 0.5, 0, 1);
+    b.blob(px, py, pz, size, size * rng.range(0.72, 0.95), size, rng, 0.6 + 0.4 * top, lerp(0.1, 0.4, top), lerp(0.6, 1, top), 0.6, cx, cyc - ry * 0.3, cz);
   }
+  if (!bushy) b.blob(cx + rng.range(-0.2, 0.2) * R, cyc + ry * 0.78, cz + rng.range(-0.2, 0.2) * R, R * 0.5, ry * 0.42, R * 0.5, rng, 1, 0.45, 1, 0.6, cx, cyc - ry * 0.3, cz);
 }
 
 function buildCactus(sp: SpeciesShape, rng: Rng, b: Builder): void {
@@ -321,83 +350,19 @@ function paintAtlas(species: TreeSpecies, sp: SpeciesShape, aniso: number): THRE
   const rng = new Rng(species.length * 131 + sp.height * 17);
   ctx.clearRect(0, 0, W, Hh);
   const fw = W / 2;
-  // Fill the foliage half with the mean colour at zero alpha so mip-mapping does not bleed black.
-  const mean = hex(sp.leafDark);
-  const img = ctx.createImageData(fw, Hh);
-  for (let i = 0; i < img.data.length; i += 4) {
-    img.data[i] = mean[0];
-    img.data[i + 1] = mean[1];
-    img.data[i + 2] = mean[2];
-    img.data[i + 3] = 0;
-  }
-  ctx.putImageData(img, 0, 0);
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, fw, Hh);
   ctx.clip();
-  if (sp.kind === 'conifer' || species === 'juniper') {
-    // A spray of needles seen from above. It grows from the bottom centre (v = 0, where it joins the
-    // tree) and ends in a pointed tip at the top. Boughs are mapped as fans, so only that wedge shows.
-    const cx = fw / 2;
-    const top = 8;
-    const bot = Hh - 2;
-    const half = (v: number): number => (fw / 2) * (v < 0.55 ? 0.07 + v * 1.0 : lerp(0.62, 0.03, Math.pow((v - 0.55) / 0.45, 1.35)));
-    const Y = (v: number): number => bot - v * (bot - top);
-    ctx.fillStyle = mixHex(sp.leafDark, 0x000000, 0.3, 0, rng);
+  // Foliage is solid geometry tinted in the shader; this half only carries a soft mottle (in green).
+  ctx.fillStyle = 'rgb(128,128,128)';
+  ctx.fillRect(0, 0, fw, Hh);
+  for (let i = 0; i < 900; i++) {
+    const g = Math.round(128 + rng.range(-70, 70));
+    ctx.fillStyle = `rgba(${g},${g},${g},0.35)`;
     ctx.beginPath();
-    ctx.moveTo(cx, bot);
-    for (let i = 0; i <= 30; i++) ctx.lineTo(cx - half(i / 30) * 0.8, Y(i / 30));
-    for (let i = 30; i >= 0; i--) ctx.lineTo(cx + half(i / 30) * 0.8, Y(i / 30));
-    ctx.closePath();
+    ctx.ellipse(rng.range(0, fw), rng.range(0, Hh), rng.range(5, 22), rng.range(5, 22), rng.range(0, TAU), 0, TAU);
     ctx.fill();
-    ctx.lineCap = 'round';
-    const twig = (x0: number, y0: number, x1: number, y1: number, v: number, dense: number): void => {
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      const ang = Math.atan2(y1 - y0, x1 - x0);
-      const steps = Math.max(4, Math.round(len / 3.2));
-      for (let k = 0; k < steps; k++) {
-        const q = k / steps;
-        const x = x0 + (x1 - x0) * q;
-        const y = y0 + (y1 - y0) * q;
-        for (let n = 0; n < dense; n++) {
-          const na = ang + rng.sign() * rng.range(0.45, 1.15);
-          const nl = rng.range(8, 17) * (1 - 0.35 * q);
-          ctx.strokeStyle = mixHex(sp.leafDark, sp.leafLight, clamp(q * 0.55 + v * 0.45 + rng.range(-0.25, 0.3), 0, 1) ** 1.2, 0.1, rng);
-          ctx.lineWidth = rng.range(1.7, 2.9);
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x + Math.cos(na) * nl, y + Math.sin(na) * nl);
-          ctx.stroke();
-        }
-      }
-    };
-    const rows = 36;
-    for (let i = 0; i < rows; i++) {
-      const v = (i + rng.range(0, 0.9)) / rows;
-      for (const side of [-1, 1]) {
-        const v1 = Math.min(1, v + rng.range(0.1, 0.2));
-        twig(cx, Y(v), cx + side * half(v1) * rng.range(0.8, 1.02), Y(v1), v, 4);
-      }
-    }
-    twig(cx, Y(0.03), cx, Y(1), 0.7, 4);
-  } else if (sp.kind === 'broadleaf') {
-    // A cluster of leaves.
-    for (let i = 0; i < 230; i++) {
-      const a = rng.range(0, TAU);
-      const r = Math.sqrt(rng.next()) * fw * 0.46;
-      const x = fw / 2 + Math.cos(a) * r;
-      const y = Hh / 2 + Math.sin(a) * r * (Hh / fw) * 0.96;
-      const s = rng.range(9, 17);
-      ctx.fillStyle = mixHex(sp.leafDark, sp.leafLight, rng.next() ** 0.8, 0.14, rng);
-      ctx.globalAlpha = 1;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rng.range(0, TAU));
-      ctx.beginPath();
-      ctx.ellipse(0, 0, s, s * 0.52, 0, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-    }
   }
   ctx.restore();
   ctx.globalAlpha = 1;
@@ -417,14 +382,14 @@ function paintAtlas(species: TreeSpecies, sp: SpeciesShape, aniso: number): THRE
     for (let i = 0; i < 18; i++) {
       const x = fw + (i / 18) * fw;
       const grd = ctx.createLinearGradient(x, 0, x + fw / 18, 0);
-      grd.addColorStop(0, 'rgba(0,0,0,0.34)');
-      grd.addColorStop(0.5, 'rgba(255,255,220,0.14)');
-      grd.addColorStop(1, 'rgba(0,0,0,0.34)');
+      grd.addColorStop(0, 'rgba(0,0,0,0.16)');
+      grd.addColorStop(0.5, 'rgba(255,255,220,0.1)');
+      grd.addColorStop(1, 'rgba(0,0,0,0.16)');
       ctx.fillStyle = grd;
       ctx.fillRect(x, 0, fw / 18, Hh);
     }
-    for (let i = 0; i < 500; i++) {
-      ctx.fillStyle = 'rgba(240,235,200,0.75)';
+    for (let i = 0; i < 160; i++) {
+      ctx.fillStyle = 'rgba(240,235,200,0.5)';
       ctx.fillRect(fw + Math.round(rng.range(0, 18)) * (fw / 18) + rng.range(-1, 1), rng.range(0, Hh), 2, 2);
     }
   } else {

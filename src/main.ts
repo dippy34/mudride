@@ -14,6 +14,7 @@ if (params.has('ff')) debug.ff = parseFloat(params.get('ff') as string) || 0;
 if (params.has('noscale')) debug.noscale = true;
 if (params.has('q')) debug.quality = params.get('q') as string;
 if (params.has('screen')) debug.screen = params.get('screen') as string;
+if (params.has('cam')) debug.cam = params.get('cam') as string;
 if (params.has('bike')) debug.bike = params.get('bike') as string;
 if (params.has('speed')) debug.speed = parseFloat(params.get('speed') as string) || 1;
 if (params.has('trick')) debug.trick = parseInt(params.get('trick') as string, 10) || 0;

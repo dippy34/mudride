@@ -1,0 +1,285 @@
+/* Feature callout, per-feature pips and landing verdict (see featureHud.ts). */
+.fx-pips {
+  position: absolute;
+  left: 50%;
+  top: calc(2.8vh + 16px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  max-width: min(60vw, 640px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.fx-pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45);
+  transform: rotate(45deg);
+}
+.fx-pips i.k-table {
+  border-radius: 50%;
+  transform: none;
+}
+.fx-pips i.k-drop {
+  transform: none;
+}
+.fx-pips i.r-sweet {
+  background: var(--good);
+  box-shadow: 0 0 8px var(--good);
+}
+.fx-pips i.r-clean {
+  background: var(--ink);
+  box-shadow: none;
+}
+.fx-pips i.r-heavy,
+.fx-pips i.r-short {
+  background: var(--gold);
+  box-shadow: none;
+}
+.fx-pips i.r-rolled {
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: none;
+}
+.fx-pips i.r-crashed {
+  background: var(--bad);
+  box-shadow: none;
+}
+
+.fx-call {
+  position: absolute;
+  left: 50%;
+  top: calc(2.8vh + 40px);
+  transform: translateX(-50%) translateY(-8px);
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 0.7em;
+  padding: 0.5em 1em 0.6em;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-shadow: none;
+  opacity: 0;
+  transition:
+    opacity 0.18s,
+    transform 0.18s;
+  --fc: #ffb703;
+}
+.fx-call.on {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.fx-call.k-double {
+  --fc: #ff4a3a;
+}
+.fx-call.k-drop {
+  --fc: #3a8cff;
+}
+.fx-mark {
+  width: 20px;
+  height: 20px;
+  background: #2f9e44;
+  border-radius: 50%;
+}
+.fx-mark.g1 {
+  background: #2f7fe6;
+  border-radius: 3px;
+}
+.fx-mark.g2,
+.fx-mark.g3 {
+  background: #f4efe2;
+  border-radius: 2px;
+  transform: rotate(45deg) scale(0.82);
+}
+.fx-mark.g3 {
+  box-shadow: 9px -9px 0 #f4efe2;
+  margin-right: 10px;
+}
+.fx-txt {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: clamp(18px, 3.4vh, 30px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.fx-txt span {
+  margin-left: 0.45em;
+  color: var(--fc);
+}
+.fx-dist {
+  grid-column: 1 / -1;
+  height: 5px;
+  margin-top: 0.45em;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.fx-dist i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--fc);
+  border-radius: 3px;
+}
+.fx-call.armed .fx-dist i {
+  background: var(--ink);
+  box-shadow: 0 0 10px var(--ink);
+}
+.fx-call.now {
+  border-color: var(--fc);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc) 45%, transparent);
+}
+.fx-tip {
+  grid-column: 1 / -1;
+  margin-top: 0.5em;
+  font-size: 0.86em;
+  font-weight: 650;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.fx-tip kbd {
+  font: inherit;
+  font-weight: 800;
+  color: var(--ink);
+  padding: 0.05em 0.45em;
+  border-radius: 5px;
+  border: 1px solid var(--faint);
+}
+
+.fx-pop {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.fx-pop b {
+  display: block;
+  font-size: clamp(26px, 6.2vh, 68px);
+  line-height: 1;
+}
+.fx-pop span {
+  display: block;
+  margin-top: 0.35em;
+  font-weight: 750;
+  font-size: clamp(12px, 2vh, 18px);
+  color: var(--ink);
+}
+.fx-pop.r-sweet b {
+  color: var(--good);
+}
+.fx-pop.r-heavy b,
+.fx-pop.r-short b {
+  color: var(--gold);
+}
+.fx-pop.r-crashed b {
+  color: var(--bad);
+}
+.fx-pop.r-rolled b {
+  color: var(--dim);
+}
+.fx-pop.show {
+  animation: fxpop 1.8s ease both;
+}
+@keyframes fxpop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.35);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -64%) scale(0.98);
+  }
+}
+.hud.touchmode .fx-call {
+  top: calc(2.8vh + 34px);
+  font-size: 0.86em;
+}
+@media (max-height: 460px) {
+  .fx-tip {
+    display: none !important;
+  }
+}
+
+/* Results: one tile per feature. */
+.fxres {
+  display: grid;
+  gap: 0.5em;
+}
+.fxres-h {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7em;
+}
+.fxres-h small {
+  color: var(--dim);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.78em;
+}
+.fxres-h b {
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 1.5em;
+}
+.fxres-h span {
+  font-weight: 800;
+}
+.fxres-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.fxres-row i {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
+  color: var(--faint);
+}
+.fxres-row i em {
+  font-style: normal;
+  font-weight: 800;
+  font-size: 11px;
+}
+.fxres-row i.r-sweet {
+  background: var(--good);
+  box-shadow: none;
+  color: #0c1a10;
+}
+.fxres-row i.r-clean {
+  background: var(--ink);
+  box-shadow: none;
+  color: #14161a;
+}
+.fxres-row i.r-heavy,
+.fxres-row i.r-short {
+  background: var(--gold);
+  box-shadow: none;
+  color: #2a2006;
+}
+.fxres-row i.r-crashed {
+  background: var(--bad);
+  box-shadow: none;
+  color: #2a0b08;
+}

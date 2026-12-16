@@ -18,7 +18,8 @@ import { Surface } from '../sim/trail';
 import { TrickEvent } from '../sim/tricks';
 import { World, buildWorld } from '../sim/world';
 import { HudState, KitSwatch, ResultsData, Screen, UI } from '../ui/ui';
-import { CamMode, CameraRig } from './cameraRig';
+import { CamMode, CameraRig, RIDE_CAMS, RIDE_CAM_NAMES, isOnboard } from './cameraRig';
+import { FeatureHud, LandGrade } from './featureHud';
 import { Input } from './input';
 import { PACE_TABLE } from './paces';
 import { Ragdoll } from './ragdoll';
@@ -78,14 +79,25 @@ const CRASH_TEXT: Record<CrashReason, string> = {
 const HINTS: Record<string, string[]> = {
   keyboard: [
     '<span class="kbd">W</span> pedal · <span class="kbd">A</span> <span class="kbd">D</span> steer · <span class="kbd">S</span> brake',
-    'When <b style="color:#ff6a5c">BRAKE</b> flashes, slow down: a corner or a landing is coming',
-    'Tap to nudge the line, hold the key through a berm',
-    'Hold <span class="kbd">Space</span> to crouch into a lip, release to pop',
-    'In the air: <span class="kbd">Shift</span> backflip · <span class="kbd">Q</span> <span class="kbd">E</span> spin · <span class="kbd">1</span>–<span class="kbd">5</span> tricks',
-    '<span class="kbd">R</span> puts you back on the trail · <span class="kbd">C</span> changes the camera',
+    'Hold <span class="kbd">Space</span> as you roll up to a jump, let go on the lip',
+    'In the air: <span class="kbd">↑</span> <span class="kbd">↓</span> tip the bike · <span class="kbd">←</span> <span class="kbd">→</span> spin · <span class="kbd">A</span> <span class="kbd">D</span> whip',
+    'Come down between the green flags with both wheels together',
+    '<span class="kbd">R</span> goes back to before the last feature · <span class="kbd">C</span> changes the view',
   ],
-  gamepad: ['RT pedal · LT brake · left stick steers', 'When <b style="color:#ff6a5c">BRAKE</b> flashes, slow down: a corner or a landing is coming', 'Hold A to crouch into a lip, release to pop', 'In the air: stick back to backflip · LB RB spin · X Y B tricks', 'Back puts you on the trail again'],
-  touch: ['It pedals for you: steer with the arrows', 'When <b style="color:#ff6a5c">BRAKE</b> flashes, hold the brake: a corner or a landing is coming', 'Hold HOP into a lip and let go to pop', 'FLIP and TRICK in the air: let go before you land', 'RESET puts you back on the trail'],
+  gamepad: [
+    'RT pedal · LT brake · left stick steers',
+    'Hold A as you roll up to a jump, let go on the lip',
+    'In the air: right stick tips and spins the bike · left stick does tricks',
+    'Come down between the green flags with both wheels together',
+    'Y goes back to before the last feature · RB changes the view',
+  ],
+  touch: [
+    'Left pad steers · right pad shifts your weight',
+    'Hold JUMP as you roll up to a jump, let go on the lip',
+    'In the air: right pad tips and spins the bike · left pad does tricks',
+    'Come down between the green flags with both wheels together',
+    'RESET goes back to before the last feature',
+  ],
 };
 
 const tA = new THREE.Vector3();
@@ -98,6 +110,7 @@ export class Game {
   readonly input = new Input();
   readonly audio = new AudioEngine();
   readonly ui: UI;
+  private fhud!: FeatureHud;
   state: State = 'boot';
 
   private particles: Particles;
@@ -218,6 +231,7 @@ export class Game {
       daily: () => this.dailyDef(),
       kits: (): KitSwatch[] => KITS,
     });
+    this.fhud = new FeatureHud(this.ui.hudRoot);
 
     const s = this.store.data.settings;
     this.audio.setVolumes(s.master, s.music, s.sfx);
@@ -299,7 +313,7 @@ export class Game {
   private setCam(mode: CamMode): void {
     if (!this.rig) return;
     this.rig.mode = mode;
-    this.model?.setHeadVisible(mode !== 'first');
+    this.model?.setHeadVisible(!isOnboard(mode));
   }
 
   private setBike(id: string): void {
@@ -574,7 +588,7 @@ export class Game {
     this.resetPoses();
     this.recording.clear();
     this.runGhost = new Ghost();
-    this.setCam(s.camera);
+    this.setCam((this.debug.cam as CamMode | undefined) ?? s.camera);
     this.rig.orbitSpeed = 0.2;
     this.ui.show('none');
     this.ui.intro(null);
@@ -585,6 +599,8 @@ export class Game {
       trail.checkpoints.map((c) => (c - trail.startS) / (trail.finishS - trail.startS)),
       timed,
     );
+    this.fhud.setup(trail);
+    this.fhud.visible(!this.photo);
     this.ui.touchShow(this.input.device === 'touch');
     this.audio.setIntensity(1);
     this.input.clearActions();
@@ -897,11 +913,26 @@ export class Game {
           if (live) this.onTrickEvent(ev.ev);
           break;
         default:
+          if (live) this.onFeatureEvent(ev as unknown as { type: string; [k: string]: unknown });
           break;
       }
     }
     session.events.length = 0;
     void bike;
+  }
+
+  /** Landing verdicts and per-feature results from the session (see sim/session.ts). */
+  private onFeatureEvent(ev: { type: string; [k: string]: unknown }): void {
+    if (ev.type === 'featureResult') {
+      const result = ev.result as LandGrade;
+      this.fhud.resolve(ev.index as number, result, (ev.points as number) || 0);
+      if (result === 'sweet') this.audio.play('bank', 0.7);
+      else if (result === 'clean') this.audio.play('bank', 0.3);
+      else if (result === 'short' || result === 'heavy') this.audio.play('lost');
+    } else if (ev.type === 'landing') {
+      // Landings that settle a feature get their verdict from 'featureResult'.
+      if ((ev.feature as number) < 0 && (ev.airtime as number) > 0.55) this.fhud.verdict(ev.grade as LandGrade, (ev.points as number) || 0);
+    }
   }
 
   private onBikeEvent(ev: BikeEvent, live: boolean): void {
@@ -1050,7 +1081,7 @@ export class Game {
         break;
       }
     }
-    this.results = { level, mode: this.mode, time, best: prevBest, pb, medal, newMedal: medal > prevMedal, pace: this.pace, score, crashes: session.crashes, topSpeed: session.maxSpeed, air: session.airTimeTotal, earn, total, unlocked, next };
+    this.results = { level, mode: this.mode, time, best: prevBest, pb, medal, newMedal: medal > prevMedal, pace: this.pace, score, crashes: session.crashes, topSpeed: session.maxSpeed, air: session.airTimeTotal, earn, total, unlocked, next, features: this.fhud.rows() };
     this.state = 'finish';
     this.finishTimer = 0;
     this.audio.play('finish');
@@ -1111,7 +1142,7 @@ export class Game {
     rig.update(dt, p, vx, vy, vz, this.clock, model.headPos, model.headDir);
     const speed = Math.hypot(vx, vz);
     const s = this.store.data.settings;
-    this.gfx.blur = s.blur && (rig.mode === 'chase' || rig.mode === 'far' || rig.mode === 'first') ? 0.075 * smoothstep(11, 27, speed) : 0;
+    this.gfx.blur = s.blur && rig.mode !== 'orbit' && rig.mode !== 'replay' && rig.mode !== 'crash' && rig.mode !== 'side' ? 0.085 * smoothstep(10, 26, speed) : 0;
   }
 
   /** Dust, roost, spray and leaves from the tyres, driven by the pose so that replays get them too. */
@@ -1345,15 +1376,15 @@ export class Game {
       return;
     }
     if (input.take('camera')) {
-      const order: Settings['camera'][] = ['chase', 'far', 'first'];
-      s.camera = order[(order.indexOf(s.camera) + 1) % order.length];
+      s.camera = RIDE_CAMS[(RIDE_CAMS.indexOf(s.camera) + 1) % RIDE_CAMS.length];
       this.store.save();
       if (!this.ragdoll.active) this.setCam(s.camera);
-      this.ui.toast(s.camera === 'first' ? 'Helmet camera' : s.camera === 'far' ? 'Far camera' : 'Chase camera');
+      this.ui.toast(`Camera: ${RIDE_CAM_NAMES[s.camera]}`);
     }
     if (input.take('photo')) {
       this.photo = !this.photo;
       this.ui.hudReadouts(!this.photo);
+      this.fhud.visible(!this.photo);
     }
     const wantRespawn = input.take('respawn');
     const confirm = input.take('confirm');
@@ -1402,10 +1433,12 @@ export class Game {
     else if (ratio < 1.07) this.brakeCue = false;
     h.brake = this.brakeCue && s.cue;
     this.ui.hud(h, dt);
+    this.fhud.jumpKey = input.device === 'touch' ? 'JUMP' : input.device === 'gamepad' ? 'A' : 'Space';
+    this.fhud.update(session.state === 'running' && !this.ragdoll.active ? session.s : -1e6, this.pose.speed, this.pose.crouch > 0.35, dt);
 
     // Hints: getting unstuck first, then the first-ride tutorial.
     const dev = input.device;
-    const resetKey = dev === 'touch' ? 'RESET' : dev === 'gamepad' ? 'Back' : '<span class="kbd">R</span>';
+    const resetKey = dev === 'touch' ? 'RESET' : dev === 'gamepad' ? 'Y' : '<span class="kbd">R</span>';
     if (session.state === 'crashed') {
       this.ui.hint(session.crashTimer > 0.6 ? `${dev === 'touch' ? 'RESET' : dev === 'gamepad' ? 'A' : '<span class="kbd">Space</span>'} to get back up` : null);
     } else if (session.offCourse) {

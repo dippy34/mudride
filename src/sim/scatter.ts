@@ -41,6 +41,7 @@ export const TRUNK_RADIUS: Record<TreeSpecies, number> = {
   pine: 0.22,
   birch: 0.14,
   maple: 0.22,
+  alder: 0.2,
   fir_snow: 0.22,
   juniper: 0.2,
   cactus: 0.24,
@@ -56,7 +57,7 @@ function trailClearance(trail: Trail, s: number, d: number, difficulty: number):
   const i = Math.round(trail.idx(s));
   // Easy trails run through a wide corridor; hard ones thread between the trunks.
   const ease = 1 - clamp((difficulty - 1) / 4, 0, 1);
-  let c = Math.max(trail.halfWidth[i], trail.bermCrest[i]) + lerp(1.6, 3.0, ease);
+  let c = Math.max(trail.halfWidth[i], trail.bermCrest[i]) + lerp(2.6, 4.2, ease);
   // Extra room on the outside of bends, where a rider who is too fast ends up.
   const k = trail.kappa[i];
   const v = trail.vDesign[i];

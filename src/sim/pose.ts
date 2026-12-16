@@ -1,6 +1,6 @@
 // A compact snapshot of everything needed to draw a bike and its rider. The renderer only ever sees
 // poses, so live riding, replays and ghosts all go through the same path.
-import { angleDelta, clamp, lerp, smoothstep } from '../core/math';
+import { angleDelta, clamp, lerp, smoothstep, wrapAngle } from '../core/math';
 import { Bike } from './bike';
 
 export interface BikePose {
@@ -37,9 +37,13 @@ export interface BikePose {
   pedalling: number;
   /** 0..1 rear tyre skid. */
   skid: number;
+  /** 0..1 how far a held preload has wound up; drops to 0 the moment the rider pops. */
+  charge: number;
+  /** Pitch relative to the ground under the bike: positive in a manual, negative in a nose wheelie. */
+  pitchRel: number;
 }
 
-export const POSE_SIZE = 28;
+export const POSE_SIZE = 30;
 
 export function newPose(): BikePose {
   return {
@@ -71,6 +75,8 @@ export function newPose(): BikePose {
     look: 0,
     pedalling: 0,
     skid: 0,
+    charge: 0,
+    pitchRel: 0,
   };
 }
 
@@ -110,6 +116,8 @@ export function capturePose(b: Bike, brake: number, out: BikePose): BikePose {
   out.look = clamp(b.kappa * 6.5, -0.65, 0.65);
   out.pedalling = clamp(b.crankRate / 5, 0, 1);
   out.skid = b.skid;
+  out.charge = b.charge;
+  out.pitchRel = b.onGround ? wrapAngle(b.pitch - b.groundPitch) : 0;
   return out;
 }
 
@@ -146,6 +154,8 @@ const KEYS: (keyof BikePose)[] = [
   'look',
   'pedalling',
   'skid',
+  'charge',
+  'pitchRel',
 ];
 
 export function writePose(p: BikePose, arr: Float32Array, offset: number): void {

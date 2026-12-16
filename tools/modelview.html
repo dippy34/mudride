@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LOAMLINE model viewer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #1c1d20;
+        color: #ddd;
+        font: 12px system-ui, sans-serif;
+      }
+      #gl {
+        display: block;
+      }
+      #sheet {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Dev tool: the bike and rider on a bare stage, for checking shape, pose and animation without
+      loading a level. Open /tools/modelview.html?bike=ridgeline&cam=side&lean=20 on the dev server, or
+      drive it from a script through window.__mv (see tools/modelview.ts).
+    -->
+    <canvas id="gl"></canvas>
+    <canvas id="sheet"></canvas>
+    <script type="module" src="./modelview.ts"></script>
+  </body>
+</html>

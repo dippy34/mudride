@@ -5,7 +5,7 @@ import { clamp, lerp, smoothstep } from '../core/math';
 import { LevelDef } from '../sim/levels';
 import { Scatter } from '../sim/scatter';
 import { CELL, FAR_CELL, FAR_N, Terrain } from '../sim/terrain';
-import { Surface } from '../sim/trail';
+import { Surface, Trail } from '../sim/trail';
 import { Gfx } from './gfx';
 import { GLSL_ATMOSPHERE, GLSL_GLOBALS, GLSL_LIGHTING, GLSL_NOISE, GlobalUniforms, linearColor, pickGlobals } from './shaderlib';
 import { SPECIES } from './species';
@@ -20,6 +20,8 @@ export interface TerrainTextures {
   height: THREE.DataTexture;
   normal: THREE.DataTexture;
   mask: THREE.DataTexture;
+  /** Signed lateral distance from the trail centreline (128 = on it, 16 steps per metre). */
+  lat: THREE.DataTexture;
   farHeight: THREE.DataTexture;
   farNormal: THREE.DataTexture;
   /** Tree cover 0..1 on the coarse (2 m) grid, for vegetation placement. */
@@ -29,7 +31,7 @@ export interface TerrainTextures {
 }
 
 /** Bake the GPU data for a terrain: heights, normals, ambient occlusion, sun shade and material masks. */
-export function* buildTerrainTextures(terrain: Terrain, scatter: Scatter, level: LevelDef, sunDir: THREE.Vector3): Generator<number, TerrainTextures, void> {
+export function* buildTerrainTextures(terrain: Terrain, scatter: Scatter, level: LevelDef, sunDir: THREE.Vector3, trail: Trail): Generator<number, TerrainTextures, void> {
   const nx = terrain.nx;
   const nz = terrain.nz;
   const h = terrain.h;
@@ -170,6 +172,26 @@ export function* buildTerrainTextures(terrain: Terrain, scatter: Scatter, level:
     t.needsUpdate = true;
     return t;
   };
+  // --- Signed distance from the trail centreline, so ruts and edges can run along the trail -------
+  const lat = new Uint8Array(nx * nz).fill(128);
+  const loc = { s: 0, d: 0, dist: 0 };
+  for (let iz = 0; iz < nz; iz++) {
+    let hint = -1;
+    for (let ix = 0; ix < nx; ix++) {
+      const i = iz * nx + ix;
+      if (terrain.tread[i] === 0) {
+        hint = -1;
+        continue;
+      }
+      const x = terrain.originX + ix * CELL;
+      const z = terrain.originZ + iz * CELL;
+      trail.locate(x, z, hint, loc);
+      if (hint >= 0 && loc.dist > 4.5) trail.locate(x, z, -1, loc);
+      hint = loc.s;
+      lat[i] = clamp(Math.round(128 + loc.d * 16), 0, 255);
+    }
+  }
+  const latTex = mkData(lat, nx, nz, THREE.RedFormat, THREE.UnsignedByteType, true, false);
   const height = mkData(h, nx, nz, THREE.RedFormat, THREE.FloatType, false, false);
   const normalTex = mkData(normal, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType, true, true);
   const maskTex = mkData(mask, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType, true, true);
@@ -212,7 +234,7 @@ export function* buildTerrainTextures(terrain: Terrain, scatter: Scatter, level:
   const farHeight = mkData(fh, FAR_N, FAR_N, THREE.RedFormat, THREE.FloatType, false, false);
   const farNormal = mkData(farN, FAR_N, FAR_N, THREE.RGBAFormat, THREE.UnsignedByteType, true, true);
   yield 1;
-  return { height, normal: normalTex, mask: maskTex, farHeight, farNormal, canopy, cnx, cnz };
+  return { height, normal: normalTex, mask: maskTex, lat: latTex, farHeight, farNormal, canopy, cnx, cnz };
 }
 
 /** GLSL: terrain height lookup (fine grid inside the play area, far backdrop outside). */
@@ -297,6 +319,7 @@ uniform sampler2D tNormal;
 uniform sampler2D tMask;
 uniform sampler2D tFarNormal;
 uniform sampler2D tDetail;
+uniform sampler2D tLat;
 uniform vec4 uFarRect;
 uniform vec3 uGrass;
 uniform vec3 uGrassDry;
@@ -355,31 +378,34 @@ void main() {
 
   float rock = smoothstep(0.3, 0.5, slope + (nB.a - 0.5) * 0.26 + (nC.r - 0.5) * 0.1 + treeLineF * 0.06);
 
-  // Grass and forest floor.
+  // Grass and forest floor: broad, calm colour fields.
   vec3 grass = mix(uGrass, uGrassDry, smoothstep(0.36, 0.68, nA.b * 0.45 + nB.r * 0.55 + treeLineF * 0.3));
-  grass *= 0.7 + 0.6 * nC.r;
-  grass *= 0.9 + 0.2 * nD.b;
-  vec3 floorC = uFloor * (0.68 + 0.6 * nC.b);
-  floorC = mix(floorC, floorC * 1.55 + 0.01, smoothstep(0.72, 0.9, nD.a) * 0.6);
-  vec3 ground = mix(grass, floorC, clamp(forestAmt * 1.15, 0.0, 0.92));
+  grass *= 0.88 + 0.24 * nB.g;
+  grass *= 0.95 + 0.1 * nC.r;
+  vec3 floorC = uFloor * (0.9 + 0.2 * nC.b);
+  vec3 ground = mix(grass, floorC, clamp(forestAmt * 1.1, 0.0, 0.85));
   float sandy = uLines.w * (1.0 - smoothstep(0.1, 0.32, slope)) * smoothstep(0.3, 0.62, nB.g * 0.6 + nA.r * 0.5);
   ground = mix(ground, uSand * (0.82 + 0.34 * nC.r), sandy);
 
   // Rock with layered strata.
   vec3 rockC = mix(uRockDark, uRock, clamp(nB.a * 0.6 + nC.g * 0.5, 0.0, 1.0));
   float strata = texture2D(uNoiseTex, vec2(alt * 0.047 + nB.r * 0.3, alt * 0.0113)).r;
-  rockC *= 0.8 + (strata - 0.5) * uStyle.x + 0.25 * (nD.b - 0.5);
+  rockC *= 0.86 + (strata - 0.5) * uStyle.x + 0.1 * (nD.b - 0.5);
   rockC = mix(rockC, mix(uRockDark, uGrass, 0.4) * 0.8, (1.0 - uLines.w) * smoothstep(0.55, 0.8, nC.a) * 0.35);
   vec3 albedo = mix(ground, rockC, rock);
 
-  // The trail: packed dirt, loose pebbles on the shoulders, rock slabs where built.
-  vec3 dirt = mix(uDirtDark, uDirt, clamp(nC.r * 0.75 + nB.r * 0.5 - 0.12, 0.0, 1.0));
-  dirt *= 0.84 + 0.32 * nD.b;
-  float shoulder = smoothstep(0.12, 0.5, tread) * (1.0 - smoothstep(0.8, 1.0, tread));
-  float pebble = smoothstep(0.3, 0.2, nD.g) * shoulder;
-  dirt = mix(dirt, uRock * 0.95, pebble * 0.6);
+  // The trail: a darker ridden line that wanders inside pale, looser dirt, a damp rim where the
+  // grass begins, and rock slabs where built.
   float packed = smoothstep(0.7, 1.0, tread);
-  dirt *= mix(1.0, 0.84, packed * (0.4 + 0.6 * nB.g));
+  float lat = (texture2D(tLat, uvF).r * 255.0 - 128.0) / 16.0;
+  float lineD = abs(lat + (nB.r - 0.5) * 1.1 + (nC.g - 0.5) * 0.3);
+  float line = (1.0 - smoothstep(0.2, 0.62, lineD)) * packed;
+  vec3 dirt = mix(uDirt, uDirtDark, 0.18 + 0.3 * (nB.g - 0.5));
+  dirt = mix(dirt, uDirt * 1.14, smoothstep(0.55, 1.3, lineD) * (0.35 + 0.4 * nC.r));
+  dirt = mix(dirt, uDirtDark * 0.96, line * 0.62);
+  float rim = smoothstep(0.12, 0.45, tread) * (1.0 - smoothstep(0.5, 0.95, tread));
+  dirt = mix(dirt, uDirtDark * 0.78, rim * 0.5);
+  dirt *= 0.95 + 0.1 * nD.b;
   vec3 treadC = mix(dirt, rockC * 1.06, rockW);
   float tEdge = smoothstep(0.1, 0.5, tread + (nC.g - 0.5) * 0.3 * (1.0 - packed));
   albedo = mix(albedo, treadC, tEdge);
@@ -389,8 +415,8 @@ void main() {
   float snowB = uWeather.y * (1.0 - smoothstep(0.4, 0.62, slope + (nC.r - 0.5) * 0.16));
   float snow = max(snowAlt, snowB) * (1.0 - canopyPaint);
   vec3 snowC = uSnowCol * (0.92 + 0.12 * nC.r);
-  snowC = mix(snowC, uSnowCol * vec3(0.74, 0.8, 0.9) * (0.9 + 0.2 * nD.b), tEdge * 0.75);
-  snowC = mix(snowC, dirt, tEdge * packed * 0.22 * smoothstep(0.5, 0.75, nB.r));
+  snowC = mix(snowC, uSnowCol * vec3(0.62, 0.7, 0.86), tEdge * 0.8);
+  snowC = mix(snowC, dirt * 0.9, line * (0.4 + 0.3 * nB.r));
   albedo = mix(albedo, snowC, snow);
 
   // Distant forest canopy painted onto the far mountains.
@@ -400,8 +426,8 @@ void main() {
 
   // Wet ground and puddles.
   float wet = uWeather.x * (1.0 - snow);
-  float puddle = wet * tEdge * smoothstep(0.58, 0.7, nB.g * 0.55 + nC.r * 0.45) * (1.0 - smoothstep(0.03, 0.12, slope));
-  albedo *= 1.0 - 0.36 * wet;
+  float puddle = wet * tEdge * smoothstep(0.66, 0.74, nB.g * 0.55 + nC.r * 0.45) * (1.0 - smoothstep(0.03, 0.12, slope));
+  albedo *= 1.0 - 0.3 * wet;
   albedo = mix(albedo, albedo * 0.5, puddle);
 
   // Detail normals.
@@ -409,7 +435,7 @@ void main() {
   vec4 dn = texture2D(tDetail, wp.xz * 0.9);
   vec4 dn2 = texture2D(tDetail, wp.xz * 0.085);
   vec4 dn3 = texture2D(tDetail, wp.xz * 0.21 + 0.37);
-  vec2 soil = ((dn.rg - 0.5) * 0.55 + (dn3.rg - 0.5) * 0.35) * detF;
+  vec2 soil = ((dn.rg - 0.5) * 0.3 + (dn3.rg - 0.5) * 0.3) * detF;
   vec2 rk = (dn2.ba - 0.5) * 2.0 + (dn3.ba - 0.5) * 0.8 * detF;
   vec2 pert = mix(soil * (0.35 + 0.65 * tEdge), rk * 1.1, max(rock, rockW * tEdge));
   pert *= (1.0 - 0.75 * snow) * (1.0 - puddle);
@@ -426,7 +452,7 @@ void main() {
 
   vec3 H = normalize(uSunDir + V);
   float ndh = max(dot(N, H), 0.0);
-  float gloss = mix(0.03 + snow * 0.22 + rock * 0.07 + wet * 0.3 * tEdge, 1.0, puddle);
+  float gloss = mix(0.03 + snow * 0.22 + rock * 0.07 + wet * 0.1 * tEdge, 1.0, puddle);
   float sp = mix(22.0, 420.0, puddle);
   col += uSunColor * pow(ndh, sp) * gloss * (sp + 8.0) * 0.04 * vis * step(0.0, ndl);
   // Snow sparkle.
@@ -434,7 +460,7 @@ void main() {
   col += uSunColor * sparkle * snow * vis * nearF * 0.9;
   float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
   vec3 R = reflect(-V, N);
-  col = mix(col, skyGradient(vec3(R.x, abs(R.y), R.z)) * (0.3 + 0.7 * terrShade), puddle * (0.22 + 0.78 * fres));
+  col = mix(col, skyGradient(vec3(R.x, abs(R.y), R.z)) * (0.3 + 0.7 * terrShade) * mix(1.0, 0.32, canopy), puddle * (0.18 + 0.6 * fres));
 
   col += lampLight(wp, N) * albedo;
   col = applyAtmosphere(col, wp);
@@ -546,6 +572,7 @@ export class TerrainGfx {
       uLod: { value: new THREE.Vector2(this.range0, 1) },
       tNormal: { value: textures.normal },
       tMask: { value: textures.mask },
+      tLat: { value: textures.lat },
       tFarNormal: { value: textures.farNormal },
       tDetail: { value: makeDetailTexture(gfx.maxAnisotropy) },
       uFarRect: { value: new THREE.Vector4(terrain.farOriginX, terrain.farOriginZ, 1 / farSize, 1 / farSize) },
@@ -686,7 +713,7 @@ export class TerrainGfx {
     this.material.dispose();
     this.depthMaterial.dispose();
     const t = this.textures;
-    for (const tex of [t.height, t.normal, t.mask, t.farHeight, t.farNormal]) tex.dispose();
+    for (const tex of [t.height, t.normal, t.mask, t.lat, t.farHeight, t.farNormal]) tex.dispose();
     (this.material.uniforms.tDetail.value as THREE.Texture).dispose();
   }
 }

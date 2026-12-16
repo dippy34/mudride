@@ -12,7 +12,9 @@ export interface Settings {
   blur: boolean;
   mph: boolean;
   autoPedal: boolean;
-  camera: 'chase' | 'far' | 'first';
+  camera: 'chase' | 'right' | 'left' | 'side' | 'first' | 'bar';
+  /** Steering sensitivity multiplier (0.6 .. 1.6). */
+  steerSens: number;
   /** Steering assist: a share of the steering the trail needs is added to the rider's own. */
   assist: 'off' | 'normal' | 'strong';
   /** Show the brake cue when the rider is too fast for what comes next. */
@@ -51,10 +53,11 @@ export interface SaveData {
   seenHelp: boolean;
 }
 
-const KEY = 'loamline-save-v1';
+// v2: the trails, handling and controls were rebuilt, so v1 records, ghosts and settings do not carry over.
+const KEY = 'loamline-save-v2';
 
 export function defaultSettings(): Settings {
-  return { quality: 'auto', master: 0.8, music: 0.55, sfx: 0.9, fov: 64, ghost: true, shake: true, blur: true, mph: false, autoPedal: true, camera: 'chase', assist: 'normal', cue: true };
+  return { quality: 'auto', master: 0.8, music: 0.55, sfx: 0.9, fov: 76, ghost: true, shake: true, blur: true, mph: false, autoPedal: true, camera: 'chase', steerSens: 1, assist: 'off', cue: true };
 }
 
 export function defaultSave(): SaveData {

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { World } from '../sim/world';
 import { Gfx } from './gfx';
-import { GLSL_ATMOSPHERE, GLSL_GLOBALS, GLSL_LIGHTING, pickGlobals } from './shaderlib';
+import { GLSL_ATMOSPHERE, GLSL_GLOBALS, GLSL_LIGHTING, linearColor, pickGlobals } from './shaderlib';
 import { TreeModel, buildTreeModel } from './treeModels';
 
 const CHUNK = 110;
@@ -73,6 +73,8 @@ ${GLSL_ATMOSPHERE}
 ${GLSL_LIGHTING}
 uniform sampler2D tMap;
 uniform vec4 uTree;
+uniform vec3 uLeafA;
+uniform vec3 uLeafB;
 varying vec2 vUv;
 varying vec3 vWorld;
 varying vec3 vN;
@@ -85,17 +87,13 @@ void main() {
   float a = mix(1.0, tex.a, fol);
   #ifdef DEPTH_ONLY
     if (a < 0.38) discard;
-    // Sun flecks: part of the light gets through the crown, in clumps that are fixed to the tree.
-    if (fol > 0.5) {
-      vec3 cell = floor(vWorld * 2.3);
-      if (fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < 0.36) discard;
-    }
     gl_FragColor = vec4(1.0);
   #else
     #ifdef BAKE
       if (a < 0.3) discard;
       vec3 nb = normalize(vN);
-      vec3 alb = tex.rgb * mix(1.0, vData.z, fol) * (0.74 + 0.26 * nb.y);
+      vec3 leafB = mix(uLeafA, uLeafB, vData.z) * (0.86 + 0.28 * tex.g);
+      vec3 alb = mix(pow(tex.rgb, vec3(2.2)), leafB, fol) * (0.74 + 0.26 * nb.y);
       alb = mix(alb, vec3(0.86, 0.9, 0.96), uTree.y * fol * smoothstep(0.3, 0.8, vData.w * 0.6 + nb.y * 0.5));
       gl_FragColor = vec4(pow(alb, vec3(1.0 / 2.2)), 1.0);
     #else
@@ -103,8 +101,8 @@ void main() {
       if (alpha < 0.03) discard;
       // Boughs dissolve when the camera brushes past them instead of smearing across the lens.
       float camD = distance(vWorld, uCamPos);
-      if (fol > 0.5 && camD < 3.6) {
-        float keep = smoothstep(1.4, 3.6, camD);
+      if (fol > 0.5 && camD < 7.0) {
+        float keep = smoothstep(2.5, 7.0, camD);
         if (keep < fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)))) discard;
       }
       vec3 albedo = tex.rgb;
@@ -118,21 +116,24 @@ void main() {
       #else
         N = normalize(vN);
         if (fol < 0.5 && !gl_FrontFacing) N = -N;
-        inner = mix(1.0, vData.z, fol);
-        albedo *= inner;
+        // Foliage colour comes from the per-vertex shade (dark inside the crown, light at the tips).
+        albedo = mix(albedo, mix(uLeafA, uLeafB, vData.z) * (0.86 + 0.28 * tex.g), fol);
+        // The underside of a bough is in the tree's own shade.
+        if (fol > 0.5 && !gl_FrontFacing) { albedo *= 0.5; inner = 0.6; }
         float snow = uTree.y * fol * smoothstep(0.3, 0.8, vData.w * 0.6 + N.y * 0.5);
         albedo = mix(albedo, vec3(0.86, 0.9, 0.96), snow);
       #endif
       albedo *= mix(0.8, 1.2, vInst.x);
       vec3 V = normalize(uCamPos - vWorld);
       float ndl = dot(N, uSunDir);
-      float wrap = mix(max(ndl, 0.0), clamp((ndl + 0.5) / 1.5, 0.0, 1.0), fol);
+      float wrap = mix(max(ndl, 0.0), clamp((ndl + 0.45) / 1.45, 0.0, 1.0), fol);
+      wrap *= mix(1.0, inner, fol);
       float canopyVis = mix(bakedCanopy(vWorld), 1.0, clamp(vInst.y * 1.1, 0.0, 1.0));
       float vis = sunShadow(vWorld, N, canopyVis) * bakedShade(vWorld);
-      vec3 amb = hemiAmbient(N) * mix(1.0, 0.45 + 0.55 * vInst.y, fol);
+      vec3 amb = hemiAmbient(N) * mix(1.25, 0.62 + 0.38 * vInst.y, fol);
       vec3 col = albedo * (uSunColor * wrap * vis + amb);
       float back = pow(max(dot(V, -uSunDir), 0.0), 4.0) * fol;
-      col += albedo * uSunColor * back * 0.5 * vis;
+      col += albedo * uSunColor * back * 0.35 * vis;
       col += lampLight(vWorld, N) * albedo;
       col = applyAtmosphere(col, vWorld);
       gl_FragColor = vec4(col, alpha);
@@ -187,11 +188,13 @@ export class Forest {
     for (let si = 0; si < defs.length; si++) {
       const model = buildTreeModel(defs[si].species, gfx.maxAnisotropy);
       const treeU = { value: new THREE.Vector4(model.height, model.shape.snow, 0, 0) };
+      const leafA = { value: linearColor(model.shape.leafDark) };
+      const leafB = { value: linearColor(model.shape.leafLight) };
       const mk = (defines: { [k: string]: string }, map: THREE.Texture, lod: THREE.IUniform, depthOnly: boolean): THREE.ShaderMaterial => {
         const m = new THREE.ShaderMaterial({
           vertexShader: TREE_VERT,
           fragmentShader: TREE_FRAG,
-          uniforms: pickGlobals(g, { tMap: { value: map }, uTree: treeU, uLod: lod }),
+          uniforms: pickGlobals(g, { tMap: { value: map }, uTree: treeU, uLod: lod, uLeafA: leafA, uLeafB: leafB }),
           defines: depthOnly ? { ...defines, DEPTH_ONLY: '1' } : defines,
           side: THREE.DoubleSide,
         });

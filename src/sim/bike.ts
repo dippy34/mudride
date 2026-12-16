@@ -1,14 +1,15 @@
 // Bike + rider physics.
 //
 // The bike is a rigid body simulated in the vertical plane of its heading (forward, up, pitch)
-// resting on two independent suspension struts, embedded in 3D through a kinematic steering
-// model: steering sets the yaw rate, tyres pull the velocity back onto the heading, and banked
-// ground (berms) supplies cornering force through its normal. Airborne, the rider controls
-// rotation directly (flips, spins, whips) with a gentle landing assist when the sticks are idle.
+// resting on two independent suspension struts. It is embedded in 3D through one steering law:
+// the input sets the lean, the lean sets the yaw rate, the tyres hold the velocity on the heading
+// up to their grip, and banked ground (berms) adds cornering force through its normal. Past the
+// grip the back end steps out in a bounded slide. Airborne, the rider's weight turns the bike
+// (flips, spins, whips); matching the landing is the rider's job, and every landing is graded.
 import { GRAVITY, angleDelta, approach, clamp, damp, lerp, smoothstep, wrapAngle } from '../core/math';
 import { BikeSpec } from './bikes';
 import { Terrain } from './terrain';
-import { SURFACE_DRAG, SURFACE_ROLLING, Surface } from './trail';
+import { POP, SPEED_MODEL, SURFACE_DRAG, SURFACE_ROLLING, Surface } from './trail';
 
 export interface BikeInput {
   /** -1 (right) .. 1 (left). */
@@ -17,9 +18,13 @@ export interface BikeInput {
   pedal: number;
   /** 0..1 */
   brake: number;
-  /** -1 (weight back / pull up) .. 1 (weight forward). */
+  /**
+   * Weight: -1 (back) .. 1 (forward). On the ground, back lifts the front wheel into a manual and
+   * forward lifts the rear into a nose wheelie (a quick push forward on a backside is a pump). In the
+   * air it pitches the bike: back is nose up, forward is nose down.
+   */
   lean: number;
-  /** Hold to preload, release to pop. */
+  /** Hold to preload (about a second to full), release to pop. */
   crouch: boolean;
   /** Air: -1..1 yaw spin (left positive). */
   spin: number;
@@ -27,10 +32,12 @@ export interface BikeInput {
   whip: number;
   /** Held trick id (0 = none). */
   trick: number;
+  /** True when `steer` comes from a stick or the autopilot and is used as it is. A key is ramped. */
+  analog: boolean;
 }
 
 export function neutralInput(): BikeInput {
-  return { steer: 0, pedal: 0, brake: 0, lean: 0, crouch: false, spin: 0, whip: 0, trick: 0 };
+  return { steer: 0, pedal: 0, brake: 0, lean: 0, crouch: false, spin: 0, whip: 0, trick: 0, analog: false };
 }
 
 export interface SurfaceProps {
@@ -102,19 +109,86 @@ export interface PhysWorld {
   colliders: ColliderGrid | null;
 }
 
-/** Tunables that the headless tools may override. */
-export const TUNE = { slam: 3.6 };
+/**
+ * Tunables that the headless tools may override. `slam` is the strut speed (m/s) at full travel
+ * that ends a landing in a crash; `airAssist` (1/s^2) and `airAssistMax` (rad/s^2) set how much
+ * the bike eases its own nose towards the landing when the rider does nothing.
+ */
+export const TUNE = { slam: 4.0, airAssist: 4, airAssistMax: 2 };
 
 export type CrashReason = 'landing' | 'slam' | 'head' | 'loopout' | 'endo' | 'washout' | 'tree' | 'rock' | 'sideways' | 'trick' | 'water';
 
+/** How a landing went. `short` is given by the session when a jump was cased. */
+export type LandGrade = 'sweet' | 'clean' | 'heavy' | 'short';
+
+export interface Landing {
+  grade: LandGrade;
+  /** Seconds in the air, horizontal distance flown (m) and greatest wheel clearance on the way (m). */
+  air: number;
+  dist: number;
+  height: number;
+  /** Speed into the ground along its normal (m/s). */
+  impact: number;
+  /** Pitch of the bike minus the slope it landed on (rad, nose high positive). */
+  pitchErr: number;
+  /** Yaw and whip left over at touchdown (rad). */
+  yawErr: number;
+  /** Slope of the ground along the heading where it came down (rad, downhill negative). */
+  slope: number;
+}
+
 export interface BikeEvent {
-  type: 'takeoff' | 'land' | 'crash' | 'hop' | 'bottom' | 'nearmiss' | 'bonk' | 'trick';
-  /** land: normal impact speed; crash: speed; nearmiss: distance. */
+  type: 'takeoff' | 'land' | 'crash' | 'hop' | 'pump' | 'bottom' | 'nearmiss' | 'bonk' | 'trick';
+  /** land: speed into the ground; crash: speed; nearmiss: distance; hop: preload 0..1; pump: speed gained (m/s). */
   a: number;
-  /** land: quality 0..1; */
+  /** land: quality 0..1 (sweet 1, clean 0.75, heavy 0.4); */
   b: number;
   reason?: CrashReason;
+  /** land: the graded landing. */
+  land?: Landing;
 }
+
+/**
+ * Landing grade limits: speed into the ground (m/s), pitch and yaw mismatch (rad). Past `crashVn`
+ * (a drop of about two and a half metres to flat ground) nobody rides away.
+ */
+export const LAND = { sweetVn: 2.6, sweetPitch: 0.16, sweetYaw: 0.16, cleanVn: 4.4, cleanPitch: 0.36, cleanYaw: 0.36, crashVn: 6.6 };
+
+/** Share of the tyres' grip a full steering input uses in a steady turn. */
+const HOLD_GRIP = 0.92;
+/** Tightest turn the bars allow (m); it sets the steering below a jogging pace. */
+const TURN_RADIUS_MIN = 2.3;
+/** Steering key ramp (1/s): leaning in, coming back upright, and passing through upright to the other side. */
+const STEER_ATTACK = 5;
+const STEER_RELEASE = 1 / 0.15;
+const STEER_REVERSE = 1 / 0.085;
+/** How closely the lean follows the command (1/s). */
+const LEAN_FOLLOW = 26;
+/** Slides: pull of the heading towards the direction of travel (1/s) and the angles (rad) the back steps out. */
+const SLIDE_ALIGN = 7;
+const SKID_ANGLE = 0.3;
+const PUSH_ANGLE = 0.12;
+const SAT_ANGLE = 0.2;
+const SLIDE_MAX = 0.42;
+/** Seconds of full lock at the limit before the back end starts to push out. */
+const PUSH_DELAY = 0.45;
+/** Side grip a locked rear wheel gives up, and what weight over the front adds in a corner. */
+const SKID_LOSS = 0.35;
+const FWD_GRIP = 0.1;
+/** Share of the tyres' grip the brakes use at full pull. */
+const BRAKE_GRIP = 0.72;
+/** Speed (m/s) the bike rolls back at when the brake is held at a standstill. */
+const REVERSE_SPEED = 1.7;
+/** Preload: seconds to full. The pop itself is `POP`, shared with the jump designer. */
+export const PRELOAD_TIME = 1;
+/** Pumping: how long one push with the weight lasts (s), its strength, and what an uncrouch on a backside adds (m/s). */
+const PUMP_TIME = 0.5;
+const PUMP_GAIN = 0.9;
+const PUMP_POP = 0.45;
+/** Air: pitch rate at full weight shift (rad/s), how fast it builds (rad/s^2) and how fast it settles hands-off (s). */
+const AIR_PITCH_RATE = 7.3;
+const AIR_PITCH_ACCEL = 18;
+const AIR_SETTLE = 0.14;
 
 /** Height of the centre of mass above the axle line with the suspension extended. */
 export const COM_HEIGHT = 0.72;
@@ -198,14 +272,38 @@ export class Bike {
   trickBlend = 0;
   trickPhase = 0;
   trickTime = 0;
+  /** Steering command after the key ramp (-1..1, left positive). */
+  steerCmd = 0;
+  /** Steering sensitivity: scales how fast a key leans the bike in (1 = default). */
+  steerSens = 1;
+  /** Angle of the heading inside the direction of travel (rad, left positive): the back end stepping out. */
+  slideAngle = 0;
+  /** 0..1 how hard the rider is pushing the back end out by holding full lock at the limit. */
+  push = 0;
+  /** Lateral acceleration (m/s^2) a full steering input gives right now, to the left and to the right. */
+  aFullL = 8;
+  aFullR = 8;
+  /** 0..1 while a pump is adding speed. */
+  pumping = 0;
+  /** True while the bike is being rolled backwards with the brake. */
+  reversing = false;
   /** Seconds of sustained lateral slide, for washout detection. */
   private slideTime = 0;
   /** Seconds left after a reset during which hard hits are forgiven. */
   private grace = 0;
   private wasCrouch = false;
   private pedalHold = 0;
-  private flipping = false;
-  private spinning = false;
+  private chargeTime = 0;
+  private muEst = 1;
+  private latShare = 1;
+  private bank = 0;
+  private holdTime = 0;
+  private slideAllow = 0;
+  private stopTime = 0;
+  private pumpTime = 0;
+  private noseHold = 0;
+  /** Slope of the ground along the heading, averaged over the last second or so of riding. */
+  private slopeAvg = 0;
   /** Last ground normal (average of contacts). */
   nx = 0;
   ny = 1;
@@ -318,7 +416,21 @@ export class Bike {
     this.trickTime = 0;
     this.slideTime = 0;
     this.wasCrouch = false;
-    this.flipping = this.spinning = false;
+    this.steerCmd = 0;
+    this.slideAngle = 0;
+    this.push = 0;
+    this.pumping = 0;
+    this.reversing = false;
+    this.chargeTime = 0;
+    this.muEst = 1;
+    this.latShare = 1;
+    this.bank = 0;
+    this.holdTime = 0;
+    this.slideAllow = 0;
+    this.stopTime = 0;
+    this.pumpTime = 0;
+    this.noseHold = 0;
+    this.slopeAvg = this.pitch;
     this.events.length = 0;
   }
 
@@ -344,6 +456,12 @@ export class Bike {
     if (this.crashed) return;
     if (this.grace > 0) this.grace -= dt;
     const wasGround = this.onGround;
+    // Speed into the ground along its normal, taken before the wheels touch: what a landing is graded on.
+    let approachVn = 0;
+    if (!wasGround) {
+      world.terrain.normalAt(this.x, this.z, tmpN);
+      approachVn = Math.max(0, -(this.vx * tmpN.x + this.vy * tmpN.y + this.vz * tmpN.z));
+    }
     const sub = 2;
     const h = dt / sub;
     let landVn = 0;
@@ -356,7 +474,7 @@ export class Bike {
 
     const grounded = this.contact[0] || this.contact[1];
     if (grounded) {
-      if (!wasGround) this.onLanding(landVn, inp);
+      if (!wasGround) this.onLanding(Math.max(approachVn, landVn * 0.5), world);
       this.groundTime += dt;
       this.airTime = 0;
       this.onGround = true;
@@ -386,36 +504,60 @@ export class Bike {
     this.checkColliders(world, dt);
   }
 
-  private onLanding(vn: number, inp: BikeInput): void {
+  /** Lose (keep < 1) or gain (keep > 1) rolling speed in one go: heavy landings, cased jumps, boosts. */
+  scrub(keep: number): void {
+    this.vx *= keep;
+    this.vz *= keep;
+    if (keep < 1 && this.vy > 0) this.vy *= keep;
+  }
+
+  /**
+   * Touchdown after real air. The landing is graded on how hard the bike meets the ground (a
+   * down-slope that matches the arc is soft, flat ground from height is not), how well its pitch
+   * matches the slope, and how straight it is. Sweet landings carry a little extra speed out, heavy
+   * ones lose a chunk, and only the really bad ones are crashes.
+   */
+  private onLanding(vn: number, world: PhysWorld): void {
     const air = this.airTime;
     this.lastAirTime = air;
     this.lastAirDist = Math.hypot(this.x - this.takeoffX, this.z - this.takeoffZ);
     if (air < 0.16) return;
     const st = this.spec.stability;
-    const pitchErr = wrapAngle(this.pitch - this.groundPitch);
+    const sinY = Math.sin(this.yaw);
+    const cosY = Math.cos(this.yaw);
+    const t = world.terrain;
+    const slope = Math.atan2(t.heightAt(this.x + sinY * 0.6, this.z + cosY * 0.6) - t.heightAt(this.x - sinY * 0.6, this.z - cosY * 0.6), 1.2);
+    this.groundPitch = slope;
+    const pitchErr = wrapAngle(this.pitch - slope);
     const hs = Math.hypot(this.vx, this.vz);
     const velHeading = Math.atan2(this.vx, this.vz);
     const yawErr = hs > 2.5 ? Math.abs(angleDelta(velHeading, this.yaw)) : 0;
     const whipErr = Math.abs(this.whip);
-    let quality = 1;
-    quality -= clamp(Math.abs(pitchErr) / 0.6, 0, 1) * 0.45;
-    quality -= clamp((yawErr + whipErr * 0.6) / 0.6, 0, 1) * 0.4;
-    quality -= clamp((vn - 3.5) / 6, 0, 1) * 0.3;
-    quality = clamp(quality, 0, 1);
     if (pitchErr > 1.0 + 0.1 * st || pitchErr < -(0.82 + 0.1 * st)) return this.crash('landing');
     if (Math.cos(pitchErr) < 0.3) return this.crash('landing');
     if (yawErr > 0.72 + 0.08 * st || whipErr > 0.62) return this.crash('sideways');
     if (this.trickBlend > 0.45) return this.crash('trick');
-    void inp;
+    if (vn > LAND.crashVn + 0.6 * st && this.grace <= 0) return this.crash('slam');
+    const misP = Math.abs(pitchErr);
+    const misY = yawErr + whipErr * 0.6;
+    let grade: LandGrade;
+    if (vn <= LAND.sweetVn && misP <= LAND.sweetPitch && misY <= LAND.sweetYaw && air >= 0.4) grade = 'sweet';
+    else if (vn <= LAND.cleanVn + 0.4 * st && misP <= LAND.cleanPitch && misY <= LAND.cleanYaw) grade = 'clean';
+    else grade = 'heavy';
+    if (grade === 'sweet') {
+      this.scrub(1 + Math.min(0.04, 0.6 / Math.max(hs, 1)));
+    } else if (grade === 'heavy') {
+      const loss = 0.1 + 0.055 * Math.max(0, vn - LAND.cleanVn) + 0.3 * Math.max(0, misP - LAND.cleanPitch) + 0.25 * Math.max(0, misY - LAND.cleanYaw);
+      this.scrub(1 - clamp(loss, 0.1, 0.4));
+    }
     // A crooked landing scrubs speed and snaps the heading back onto the direction of travel.
     if (yawErr > 0.2) {
-      const keep = 1 - clamp((yawErr - 0.2) * 0.7, 0, 0.4);
-      this.vx *= keep;
-      this.vz *= keep;
+      this.scrub(1 - clamp((yawErr - 0.2) * 0.7, 0, 0.4));
       this.yaw += angleDelta(this.yaw, velHeading) * 0.6;
     }
     this.yawRate = 0;
-    this.events.push({ type: 'land', a: vn, b: quality });
+    const land: Landing = { grade, air, dist: this.lastAirDist, height: this.maxAirHeight, impact: vn, pitchErr, yawErr: misY, slope };
+    this.events.push({ type: 'land', a: vn, b: grade === 'sweet' ? 1 : grade === 'clean' ? 0.75 : 0.4, land });
   }
 
   /** Advance one substep. Returns the largest normal approach speed of a newly touching wheel. */
@@ -429,7 +571,7 @@ export class Bike {
     const grounded0 = this.contact[0] || this.contact[1];
 
     // --- Rider posture ---------------------------------------------------------------------------
-    this.crouch = approach(this.crouch, inp.crouch ? 1 : 0, h / (inp.crouch ? 0.13 : 0.075));
+    this.crouch = approach(this.crouch, inp.crouch ? 1 : 0, h / (inp.crouch ? 0.2 : 0.075));
     const shiftTarget = clamp(-inp.lean * 0.17 + (grounded0 ? inp.brake * 0.13 : 0), -0.14, 0.26);
     this.shift = damp(this.shift, shiftTarget, 14, h);
     const a = L * 0.47 - this.shift;
@@ -550,10 +692,21 @@ export class Bike {
     const gamma = Math.atan2(this.vy, Math.max(hSpeed, 0.5));
     if (rearC && frontC) this.groundPitch = Math.atan2(gH[1] - gH[0], L * Math.max(0.5, cosP));
 
+    if (rearC && frontC) this.slopeAvg = damp(this.slopeAvg, this.groundPitch, 0.9, h);
+    // How much steeper downhill the ground is here than the trail has been lately: the back side of a
+    // roller or a landing, where pushing the bike into the ground pays back as speed.
+    const backside = rearC && frontC ? clamp(this.slopeAvg - this.groundPitch, 0, 0.3) : 0;
+    const fwdLean = Math.max(0, inp.lean);
+    const cornering = smoothstep(0.2, 0.45, Math.abs(this.lean));
+
     // --- Tyre forces ------------------------------------------------------------------------------
     let longTotal = 0;
     let muSum = 0;
+    let slipAngle = 0;
+    let over = 0;
+    let shareNow = 1;
     this.skid = 0;
+    this.pumping = 0;
     if (grounded) {
       // Ground tangent along the heading.
       const fDotN = sinY * nX + cosY * nZ;
@@ -566,6 +719,14 @@ export class Bike {
       tz *= tInv;
       const tu = tx * sinY + tz * cosY;
       const dir = vf >= 0 ? 1 : -1;
+      // Holding the brake at a standstill lets the bike roll back slowly.
+      if (inp.brake > 0.5 && inp.pedal < 0.1) {
+        if (Math.abs(vf) < 0.45) this.stopTime += h;
+      } else {
+        this.stopTime = 0;
+        this.reversing = false;
+      }
+      if (this.stopTime > 0.3) this.reversing = true;
       for (let i = 0; i < 2; i++) {
         if (!this.contact[i]) continue;
         const N = this.load[i];
@@ -573,17 +734,21 @@ export class Bike {
         const mu = sProps.grip * sp.grip * world.gripScale;
         muSum += mu * N;
         let fl = 0;
-        if (i === 0 && inp.pedal > 0 && inp.brake < 0.05) {
-          const fade = 1 - smoothstep(13.2, 16.8, vf);
-          const drive = inp.pedal * Math.min(sp.power / Math.max(Math.abs(vf), 1.6), 330) * fade;
-          fl += Math.min(drive, mu * N);
-        }
-        if (inp.brake > 0) {
-          let fb = inp.brake * mu * N * 0.88;
-          if (i === 1 && inp.lean < 0.35) fb *= smoothstep(0.05, 0.4, this.load[0] / this.staticLoad[0]);
-          if (Math.abs(vf) < 0.4) fb = Math.min(fb, (M * Math.abs(vf)) / h * 0.5);
-          fl -= dir * fb;
-          if (i === 0 && inp.brake > 0.85 && Math.abs(vf) > 3) this.skid = clamp((inp.brake - 0.85) / 0.15, 0, 1);
+        if (this.reversing) {
+          if (i === 0) fl += clamp((-REVERSE_SPEED - vf) * M * 3, -0.22 * M * GRAVITY, 0.22 * M * GRAVITY);
+        } else {
+          if (i === 0 && inp.pedal > 0 && inp.brake < 0.05) {
+            const fade = 1 - smoothstep(SPEED_MODEL.fade0, SPEED_MODEL.fade1, vf);
+            const drive = inp.pedal * Math.min((sp.power * SPEED_MODEL.power) / Math.max(Math.abs(vf), 1.6), SPEED_MODEL.launch * M) * fade;
+            fl += Math.min(drive, mu * N);
+          }
+          if (inp.brake > 0) {
+            let fb = inp.brake * mu * N * BRAKE_GRIP;
+            if (i === 1 && inp.lean < 0.35) fb *= smoothstep(0.05, 0.4, this.load[0] / this.staticLoad[0]);
+            if (Math.abs(vf) < 0.4) fb = Math.min(fb, ((M * Math.abs(vf)) / h) * 0.5);
+            fl -= dir * fb;
+            if (i === 0 && inp.brake > 0.85 && Math.abs(vf) > 3) this.skid = clamp((inp.brake - 0.85) / 0.15, 0, 1);
+          }
         }
         fl -= dir * sProps.rolling * sp.rolling * N * smoothstep(0.02, 0.6, Math.abs(vf));
         fl -= sProps.drag * vf * (N / Math.max(1, this.staticLoad[i]));
@@ -594,7 +759,20 @@ export class Bike {
         torque += cu[i] * ty * fl - cv[i] * tu * fl;
       }
 
-      // Lateral grip pulls the velocity onto the heading.
+      // Pumping with the weight: a push forward into a backside adds to the pull of the slope for a
+      // moment. Each push is spent after half a second, so it has to be timed, not held.
+      if (fwdLean > 0.3) this.pumpTime += h;
+      else this.pumpTime = 0;
+      if (backside > 0.03 && fwdLean > 0.3 && this.pumpTime < PUMP_TIME && vf > 2) {
+        const aP = GRAVITY * PUMP_GAIN * backside * fwdLean * (1 - this.pumpTime / PUMP_TIME);
+        fx += tx * M * aP;
+        fy += ty * M * aP;
+        fz += tz * M * aP;
+        this.pumping = clamp(aP / 3, 0, 1);
+      }
+
+      // Lateral grip. The tyres supply what the turn needs beyond what the tilt of the ground already
+      // gives, and pull any sideways slip back onto the heading, up to what the friction allows.
       const lxh = cosY;
       const lzh = -sinY;
       const lDotN = lxh * nX + lzh * nZ;
@@ -607,20 +785,30 @@ export class Bike {
       lgz *= lInv;
       const vl = this.vx * lgx + this.vy * lgy + this.vz * lgz;
       const fMax = muSum;
-      let latMax = Math.sqrt(Math.max(0, fMax * fMax - 0.5 * longTotal * longTotal));
-      if (this.skid > 0) latMax *= 1 - 0.3 * this.skid;
-      const want = (-M * vl) / Math.max(0.045, 2 * h);
+      const use = fMax > 1 ? clamp(longTotal / fMax, -1, 1) : 0;
+      shareNow = Math.sqrt(Math.max(0.2, 1 - 0.5 * use * use));
+      let latMax = fMax * shareNow;
+      // A locked rear tyre gives up side grip; weight over the front finds a little more in a corner.
+      if (this.skid > 0) latMax *= 1 - SKID_LOSS * this.skid;
+      if (rearC && frontC) latMax *= 1 + FWD_GRIP * fwdLean * cornering;
+      const cosB = Math.sqrt(Math.max(0.25, 1 - lDotN * lDotN));
+      const fromGround = nSumX * lxh + nSumZ * lzh;
+      const need = (M * vf * this.yawRate - fromGround) / cosB;
+      const want = need - (M * vl) / Math.max(0.045, 2 * h);
       const fLat = clamp(want, -latMax, latMax);
       fx += lgx * fLat;
       fy += lgy * fLat;
       fz += lgz * fLat;
       this.slip = vl;
       this.gripUse = latMax > 1 ? Math.abs(want) / latMax : 0;
-      // Sustained slide at speed ends in a washout.
-      const slipAngle = Math.atan2(Math.abs(vl), Math.max(1, Math.abs(vf)));
-      if (slipAngle > 0.62 && spd > 6.5 && rearC && frontC) this.slideTime += h;
+      slipAngle = Math.atan2(vl, Math.max(1.5, Math.abs(vf)));
+      // How far the turn being asked for is beyond the tyres (not counting the slide itself).
+      const needCmd = Math.abs((M * vf * vf * this.kappa - fromGround) / cosB);
+      over = latMax > 1 ? clamp((needCmd - latMax) / latMax, 0, 1) : 0;
+      // Only a long, wild slide at speed ends in a washout.
+      if (Math.abs(slipAngle) > 0.7 && spd > 6.5 && rearC && frontC) this.slideTime += h;
       else this.slideTime = Math.max(0, this.slideTime - h * 2);
-      if (this.slideTime > 0.42) {
+      if (this.slideTime > 0.5) {
         this.crash('washout');
         return landVn;
       }
@@ -628,72 +816,114 @@ export class Bike {
       this.slip = 0;
       this.gripUse = 0;
       this.slideTime = 0;
+      this.pumpTime = 0;
     }
 
     // Aerodynamic drag.
-    const dragK = 0.5 * 1.2 * sp.dragArea * (1 - 0.12 * this.crouch);
+    const dragK = 0.5 * 1.2 * sp.dragArea * SPEED_MODEL.aero * (1 - 0.12 * this.crouch);
     fx -= dragK * spd * this.vx;
     fy -= dragK * spd * this.vy;
     fz -= dragK * spd * this.vz;
 
     // --- Steering and yaw -------------------------------------------------------------------------
+    // One law. The steering input sets how far the rider leans, and the lean sets the turn:
+    // yaw rate = g tan(lean) / v. A full input leans as far as the tyres and the bank under them
+    // can hold right now, so a held key carves at the limit and a tap is a nudge. A key is ramped
+    // in and out; a stick (or the autopilot) is used as it is.
+    {
+      const target = grounded ? clamp(inp.steer, -1, 1) : 0;
+      const c = this.steerCmd;
+      if (inp.analog) {
+        this.steerCmd = damp(c, target, 45, h);
+      } else {
+        let rate: number;
+        if (c !== 0 && target * c < 0) rate = STEER_REVERSE;
+        else if (Math.abs(target) < Math.abs(c)) rate = STEER_RELEASE;
+        else rate = STEER_ATTACK * (1.6 - 0.9 * Math.abs(c)) * this.steerSens;
+        this.steerCmd = approach(c, target, rate * h);
+      }
+    }
     if (grounded) {
       const vAbs = Math.max(Math.abs(vf), 0.5);
-      // A berm carries part of the cornering load, so the bike can turn harder on one. The ground
-      // leaning into the turn adds about its own slope in g to what the tyres give on the flat.
-      const bankTan = (nX * cosY - nZ * sinY) / Math.max(nY, 0.3);
-      const support = clamp(bankTan * Math.sign(inp.steer), 0, 0.9);
-      const kMax = Math.min(1 / 2.3, (12.8 + GRAVITY * support * 0.9) / (vAbs * vAbs));
-      const authority = frontC ? 1 : 0.4;
-      const kTarget = inp.steer * kMax * authority;
-      const rate = (sp.agility * (frontC ? 1 : 0.5)) / (0.075 + 0.0034 * vAbs * sp.stability);
-      this.kappa = damp(this.kappa, kTarget, rate, h);
-      this.yawRate = vf * this.kappa;
-      this.spinning = false;
+      const cmd = this.steerCmd;
+      const dirn = cmd !== 0 ? Math.sign(cmd) : this.lean >= 0 ? 1 : -1;
+      // A smoothed view of the grip under the tyres, the share of it braking leaves over, and the bank.
+      if (nTot > 1) this.muEst = damp(this.muEst, muSum / nTot, 8, h);
+      this.latShare = damp(this.latShare, shareNow, 14, h);
+      this.bank = damp(this.bank, clamp((nX * cosY - nZ * sinY) / Math.max(nY, 0.3), -1, 1), 10, h);
+      const tyre = HOLD_GRIP * this.muEst * this.latShare * (1 + FWD_GRIP * fwdLean);
+      const aBar = (vAbs * vAbs) / TURN_RADIUS_MIN;
+      const aGripL = GRAVITY * Math.max(0.1, tyre + clamp(this.bank, -0.3, 0.9));
+      const aGripR = GRAVITY * Math.max(0.1, tyre + clamp(-this.bank, -0.3, 0.9));
+      this.aFullL = Math.min(aGripL, aBar);
+      this.aFullR = Math.min(aGripR, aBar);
+      const aFull = dirn > 0 ? this.aFullL : this.aFullR;
+      const before = this.lean;
+      this.lean = damp(this.lean, Math.atan((cmd * aFull) / GRAVITY), LEAN_FOLLOW, h);
+      this.leanRate = (this.lean - before) / h;
+      // Below a jogging pace the bars steer directly.
+      const w = smoothstep(1.5, 3.5, vAbs);
+      let kappa = lerp(cmd / TURN_RADIUS_MIN, (GRAVITY * Math.tan(this.lean)) / (vAbs * vAbs), w);
+      kappa = clamp(kappa, -1 / TURN_RADIUS_MIN, 1 / TURN_RADIUS_MIN) * (frontC ? 1 : 0.35);
+      this.kappa = kappa;
+      // Slides. The heading is held to the direction of travel plus the slide the rider has asked
+      // for: a locked rear wheel in a turn steps the back out, so does keeping full lock on at the
+      // limit, and so does asking the tyres for more than they have. All of it scrubs speed, and all
+      // of it comes back when the input is released.
+      // (A berm holds the bike: the push only comes on ground that is close to flat.)
+      const atLimit = Math.abs(cmd) > 0.985 && vAbs > 5 && (dirn > 0 ? aGripL : aGripR) < aBar && dirn * this.bank < 0.2;
+      this.holdTime = atLimit ? this.holdTime + h : 0;
+      const pushing = this.holdTime > PUSH_DELAY;
+      this.push = approach(this.push, pushing ? 1 : 0, h / (pushing ? 0.5 : 0.2));
+      const allow = Math.min(SLIDE_MAX, this.skid * SKID_ANGLE * Math.abs(cmd) + this.push * PUSH_ANGLE + over * SAT_ANGLE);
+      this.slideAllow = damp(this.slideAllow, allow, 10, h);
+      this.yawRate = vf * kappa + SLIDE_ALIGN * (slipAngle + dirn * this.slideAllow) * smoothstep(1.5, 4, vAbs);
+      this.slideAngle = -slipAngle;
     } else {
       const velHeading = Math.atan2(this.vx, this.vz);
       if (Math.abs(inp.spin) > 0.15) {
         this.yawRate = approach(this.yawRate, inp.spin * 6.4 * sp.airControl, 21 * sp.airControl * h);
-        this.spinning = true;
       } else {
         const err = angleDelta(this.yaw, velHeading);
         if (Math.abs(err) < 0.85 && hSpeed > 2) {
           const acc = clamp(34 * err - 10 * this.yawRate, -28, 28);
           this.yawRate += acc * h;
-          this.spinning = false;
         } else {
           this.yawRate *= 1 - 0.35 * h;
         }
       }
       this.kappa = damp(this.kappa, 0, 6, h);
+      // The bike comes back upright in the air.
+      this.leanRate += (36 * -this.lean - 2 * 0.9 * 6 * this.leanRate) * h;
+      this.lean += this.leanRate * h;
+      this.holdTime = 0;
+      this.push = 0;
+      this.slideAllow = 0;
+      this.slideAngle = 0;
     }
     this.yaw += this.yawRate * h;
-    this.steer = damp(this.steer, clamp(Math.atan(L * this.kappa) * 2.2 + inp.steer * 0.12, -0.75, 0.75), 18, h);
-
-    // --- Lean -------------------------------------------------------------------------------------
-    {
-      const aLat = grounded ? vf * this.yawRate : 0;
-      const target = clamp(Math.atan2(aLat, GRAVITY), -0.92, 0.92);
-      const w = grounded ? 9.5 : 6;
-      this.leanRate += (w * w * (target - this.lean) - 2 * 0.9 * w * this.leanRate) * h;
-      this.lean += this.leanRate * h;
-    }
+    // Handlebars: into the turn, and opposite lock while the back end is out.
+    this.steer = damp(this.steer, clamp(Math.atan(L * this.kappa) * 2.2 + this.steerCmd * 0.12 - this.slideAngle * 0.9, -0.75, 0.75), 18, h);
 
     // --- Whip -------------------------------------------------------------------------------------
     {
       let target = grounded ? 0 : inp.whip * 1.05;
-      // The rider straightens a whip by reflex just before touching down, so a held key is safe.
-      if (!grounded && this.vy < -0.5) target *= smoothstep(0.1, 0.42, this.clearance / -this.vy);
+      // Bringing the bike back straight is the rider's job; reflex only takes the worst off a late one.
+      if (!grounded && this.vy < -0.5) target *= 0.4 + 0.6 * smoothstep(0.1, 0.42, this.clearance / -this.vy);
       const w = grounded ? 17 : 10.5;
       this.whipRate += (w * w * (target - this.whip) - 2 * 0.82 * w * this.whipRate) * h;
       this.whip += this.whipRate * h;
     }
 
-    // --- Pitch control (the rider's weight shifts) -----------------------------------------------
+    // --- Pitch control (the rider's weight) -------------------------------------------------------
     if (grounded) {
       let target: number;
       let limit: number;
       let kp = 700;
+      // Weight forward has to be held for a moment before the rear wheel comes up, so a quick push
+      // is a pump and a hold is a nose wheelie.
+      this.noseHold = fwdLean > 0.2 ? this.noseHold + h : 0;
+      const nose = fwdLean * smoothstep(0.12, 0.32, this.noseHold) * (1 - cornering);
       if (inp.lean < -0.2 && rearC) {
         // Manual: balance the centre of mass over the rear contact patch.
         const hTot = hc + r - this.comp[0];
@@ -701,22 +931,25 @@ export class Bike {
         target = slopeRear + Math.atan2(a, hTot) * Math.min(1, -inp.lean) * 1.02;
         limit = 620;
         kp = 1000;
-      } else if (inp.lean > 0.3 && frontC && inp.brake > 0.4) {
-        target = this.groundPitch - 0.5 * inp.lean;
-        limit = 330;
+      } else if (nose > 0.05 && frontC && Math.abs(vf) > 1.5) {
+        // Nose wheelie (a stoppie under braking): most of the way to balancing over the front wheel.
+        const hTot = hc + r - this.comp[1];
+        const slopeFront = Math.atan2(-(nX * sinY + nZ * cosY), nY);
+        target = slopeFront - Math.atan2(b, hTot) * Math.min(1, nose) * 0.78;
+        limit = 620;
+        kp = 1000;
       } else {
         target = rearC && frontC ? this.groundPitch : clamp(gamma, -0.9, 0.9);
         limit = 300 + 80 * sp.stability;
       }
       const err = wrapAngle(target - this.pitch);
       torque += clamp(kp * err - 190 * this.pitchRate, -limit, limit);
-      this.flipping = false;
-    } else if (Math.abs(inp.lean) > 0.15) {
-      const targetRate = -inp.lean * 7.3 * sp.airControl;
-      this.pitchRate = approach(this.pitchRate, targetRate, 24 * sp.airControl * h);
-      this.flipping = true;
+    } else if (Math.abs(inp.lean) > 0.05) {
+      // In the air the weight turns the bike: a tap trims the nose, a hold is a flip.
+      this.pitchRate = approach(this.pitchRate, -inp.lean * AIR_PITCH_RATE * sp.airControl, AIR_PITCH_ACCEL * sp.airControl * h);
     } else {
-      // Landing assist: follow the arc, then match the slope we are about to touch.
+      // Hands off, the rotation settles and a light touch of help eases the nose towards the arc and
+      // then the landing. Matching the landing properly is up to the rider.
       let target = gamma * 0.8;
       if (this.vy < -0.5) {
         const tImpact = this.clearance / -this.vy;
@@ -730,29 +963,49 @@ export class Bike {
         }
       }
       const err = wrapAngle(target - this.pitch);
-      if (Math.abs(err) < 1.2) {
-        const lim = 30 * sp.airControl;
-        this.pitchRate += clamp(40 * err - 10 * this.pitchRate, -lim, lim) * h;
-        this.flipping = false;
+      if (Math.abs(err) < 1.15) {
+        const help = clamp(TUNE.airAssist * err, -TUNE.airAssistMax, TUNE.airAssistMax) * sp.airControl;
+        this.pitchRate += (help - this.pitchRate / AIR_SETTLE) * h;
       } else {
         this.pitchRate *= 1 - 0.2 * h;
       }
     }
 
-    // --- Hop / pump -------------------------------------------------------------------------------
+    // --- Preload and pop --------------------------------------------------------------------------
     if (inp.crouch) {
-      this.charge = Math.min(1, this.charge + h / 0.36);
+      this.chargeTime = Math.min(PRELOAD_TIME, this.chargeTime + h);
+      const u = 1 - this.chargeTime / PRELOAD_TIME;
+      this.charge = 1 - u * u;
     } else if (this.wasCrouch && this.charge > 0) {
       if (grounded || this.airTime < 0.09) {
-        const dv = sp.hop * (0.9 + 1.5 * this.charge);
-        this.vx += nX * dv;
-        this.vy += nY * dv;
-        this.vz += nZ * dv;
-        if (inp.lean < 0.3) this.pitchRate += 0.55 * this.charge;
-        this.events.push({ type: 'hop', a: this.charge, b: 0 });
+        const c = this.charge;
+        // On a backside the push goes into the ground and comes back as speed, not height.
+        const plant = clamp(backside / 0.12, 0, 1);
+        const dv = sp.hop * (POP.min + POP.gain * c) * (1 - 0.8 * plant);
+        // A pop adds a fixed amount of energy, so it adds less to a launch that is already steep.
+        const up0 = Math.max(0, this.vy);
+        const dvUp = dv * nY;
+        const gain = (Math.sqrt(up0 * up0 + dvUp * dvUp) - up0) / Math.max(0.3, nY);
+        this.vx += nX * gain;
+        this.vy += nY * gain;
+        this.vz += nZ * gain;
+        if (inp.lean < 0.3) this.pitchRate += 0.55 * c * (1 - plant);
+        if (plant > 0.2 && vf > 2) {
+          const add = sp.hop * PUMP_POP * Math.sqrt(c) * clamp(backside / 0.2, 0, 1);
+          const cg = Math.cos(this.groundPitch);
+          this.vx += sinY * cg * add;
+          this.vy += Math.sin(this.groundPitch) * add;
+          this.vz += cosY * cg * add;
+          this.pumping = 1;
+          this.events.push({ type: 'pump', a: add, b: 0 });
+        }
+        this.events.push({ type: 'hop', a: c, b: 0 });
       }
       this.charge = 0;
+      this.chargeTime = 0;
       this.wasCrouch = false;
+    } else {
+      this.chargeTime = 0;
     }
 
     // --- Integrate --------------------------------------------------------------------------------
@@ -781,7 +1034,7 @@ export class Bike {
       }
       this.wheelSpin[i] += this.wheelRate[i] * h;
     }
-    if (inp.pedal > 0.05 && inp.brake < 0.05 && this.speedFwd < 16.5) {
+    if (inp.pedal > 0.05 && inp.brake < 0.05 && this.speedFwd < SPEED_MODEL.fade1 && !this.reversing) {
       this.pedalHold = 0.18;
       this.crankRate = damp(this.crankRate, clamp((Math.max(this.speedFwd, 1.5) / r) * 0.36, 4, 13), 10, h);
     } else {

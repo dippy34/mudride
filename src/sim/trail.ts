@@ -32,9 +32,14 @@ export interface Feature {
   /** Arc length of the take-off lip and of the landing sweet spot (jumps / drops). */
   lipS?: number;
   landS?: number;
-  /** Horizontal gap (m) and height (m) for display / scoring. */
+  /** Arc-length range of the landing ramp, from its knuckle to where it runs out (jumps / drops). */
+  rampS0?: number;
+  rampS1?: number;
+  /** Horizontal gap (m) and height (m) for display / scoring: lip height for jumps, the fall for drops. */
   gap?: number;
   height?: number;
+  /** Speed (m/s) at the take-off that the feature was built for (jumps / drops). */
+  speed?: number;
 }
 
 export interface TrailStyle {
@@ -488,11 +493,33 @@ export const SURFACE_ROLLING = [0.07, 0.027, 0.036, 0.022, 0.05, 0.04, 0.06];
 /** Viscous drag of each surface in N per (m/s) per wheel: soft ground that swallows speed. */
 export const SURFACE_DRAG = [9, 0, 0, 0, 3.5, 2, 6];
 
-/** Rider acceleration model shared by the speed planner. */
-function coastAccel(v: number, gradeDown: number, pedal: boolean, surface: Surface): number {
+/**
+ * Speed model shared by the bike physics and the speed planner, so that a trail is designed for
+ * the speeds a bike really reaches on it. `aero` scales the aerodynamic drag and `power` the
+ * rider's output, `launch` caps the drive from a standstill (m/s^2), and the drive fades out
+ * between `fade0` and `fade1` (m/s): past that the rider is spun out and only gravity adds speed.
+ */
+export const SPEED_MODEL = { aero: 1.5, power: 1.5, launch: 5.0, fade0: 15.5, fade1: 20 };
+
+/**
+ * The pop a rider gets by letting go of a preload, shared by the bike and the jump designer: the
+ * speed (m/s) it adds off flat ground with no preload (`min`) and what a full preload adds on top
+ * (`gain`). Jumps are built for a preload of `design` (0..1), so a rolled take-off comes up short.
+ */
+export const POP = { min: 1.6, gain: 1.2, design: 0.7 };
+
+/** The bike the planner designs for: mass (kg), drag area (m^2) and rider power (W). */
+const PLAN_BIKE = { mass: 88, dragArea: 0.55, power: 620 };
+
+/** Acceleration (m/s^2) of the planner's bike at speed v on a descent, with `pedal` 0..1 of the rider's effort. */
+export function coastAccel(v: number, gradeDown: number, pedal: number, surface: Surface): number {
   const sinA = gradeDown / Math.sqrt(1 + gradeDown * gradeDown);
-  let a = GRAVITY * sinA - 0.0037 * v * v - SURFACE_ROLLING[surface] * 11 - (SURFACE_DRAG[surface] * 2 * v) / 90;
-  if (pedal) a += Math.min(2.6, 520 / (90 * Math.max(v, 2)));
+  const drag = (0.6 * PLAN_BIKE.dragArea * SPEED_MODEL.aero) / PLAN_BIKE.mass;
+  let a = GRAVITY * sinA - drag * v * v - SURFACE_ROLLING[surface] * GRAVITY - (SURFACE_DRAG[surface] * 2 * v) / PLAN_BIKE.mass;
+  if (pedal > 0) {
+    const fade = 1 - smoothstep(SPEED_MODEL.fade0, SPEED_MODEL.fade1, v);
+    a += pedal * Math.min((PLAN_BIKE.power * SPEED_MODEL.power) / (PLAN_BIKE.mass * Math.max(v, 1.6)), SPEED_MODEL.launch) * fade;
+  }
   return a;
 }
 
@@ -509,6 +536,8 @@ interface JumpGeom {
   ll: number;
   total: number;
   land: number;
+  /** Speed at the lip (m/s). */
+  vLip: number;
 }
 
 /** Length of the straight section at the top of a take-off: about one wheelbase. */
@@ -518,6 +547,7 @@ const LIP_STRAIGHT = 1.3;
  * Size a jump for approach speed v on a trail that descends with gradient tanA.
  * `lipDeg` is the take-off angle wanted on flat ground at moderate speed, `airMax` the longest flight (s),
  * `gapCap` the longest gap (m) and `hrMax` the tallest lip (m above the trail) allowed.
+ * The flight is that of a rider who pops off the lip with the design preload.
  * Returns null when no sensible geometry fits.
  */
 function sizeJump(kind: 'table' | 'double', v: number, tanA: number, lipDeg: number, airMax: number, gapCap: number, hrMax: number): JumpGeom | null {
@@ -540,9 +570,14 @@ function sizeJump(kind: 'table' | 'double', v: number, tanA: number, lipDeg: num
     if (v2 < 16) continue;
     const vLip = Math.sqrt(v2);
     const cosL = Math.cos(lip * DEG);
-    const tanLand = Math.tan(clamp(lip + 6, 17, 27) * DEG);
+    // Launch velocity with the pop: it pushes along the normal of the lip.
+    const vy0 = vLip * Math.sin(lip * DEG);
+    const vy = Math.hypot(vy0, (POP.min + POP.gain * POP.design) * cosL);
+    const vx = vLip * cosL - (vy - vy0) * tanL;
+    // The landing is a little mellower than the angle the rider comes down at.
+    const tanLand = Math.tan(clamp(Math.atan(vy / vx) / DEG + 4, 18, 30) * DEG);
     if (tanLand - tanA < 0.12) continue;
-    const gapMax = Math.min(gapCap, vLip * cosL * airMax);
+    const gapMax = Math.min(gapCap, vx * airMax);
     for (let gap = 1.5; gap <= gapMax + 1e-6; gap += 0.25) {
       const topEnd = -0.3 * tanA * gap;
       // Landing length until the ramp meets the base line again.
@@ -551,7 +586,7 @@ function sizeJump(kind: 'table' | 'double', v: number, tanA: number, lipDeg: num
       // Ballistic touchdown.
       let xtd = -1;
       for (let x = 0.5; x < gap + ll + 30; x += 0.1) {
-        const yt = x * tanL - (GRAVITY * x * x) / (2 * vLip * vLip * cosL * cosL);
+        const yt = (x * vy) / vx - (GRAVITY * x * x) / (2 * vx * vx);
         const ys = x <= gap ? -0.3 * tanA * x : topEnd - tanLand * (x - gap);
         if (yt <= ys) {
           xtd = x;
@@ -562,7 +597,7 @@ function sizeJump(kind: 'table' | 'double', v: number, tanA: number, lipDeg: num
       const frac = (xtd - gap) / ll;
       if (frac <= 0.36) {
         if (frac < -0.05) break; // would case the knuckle even with the smallest gap
-        return { kind, lt, ls, slope, hr, gap, ll, total: lr + gap + ll + 3, land: lr + xtd };
+        return { kind, lt, ls, slope, hr, gap, ll, total: lr + gap + ll + 3, land: lr + xtd, vLip };
       }
     }
   }
@@ -648,16 +683,20 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     // Flat corners depend on tyre grip; a berm carries most of the load itself.
     const latMax = lerp(6.0 * grip, 11.2 * (0.5 + 0.5 * grip), clamp(path.berm[i], 0, 1));
     vCorner[i] = k > 1e-4 ? Math.sqrt(latMax / k) : 60;
-    vCorner[i] = Math.min(vCorner[i], (10.6 + 2.3 * style.difficulty) * (0.4 + 0.6 * grip));
+    vCorner[i] = Math.min(vCorner[i], (9.6 + 2.2 * style.difficulty) * (0.4 + 0.6 * grip));
   }
+  // The pace is that of a rider who keeps pedalling at a steady effort: coasting falls behind it,
+  // so speed for the features has to be worked for, and the tight corners have to be braked for.
+  const effort = clamp(0.5 + 0.06 * style.difficulty, 0.5, 0.8);
+  const braking = 4.6 * (0.35 + 0.65 * grip);
   const v = t.vDesign;
   v[0] = 3;
   for (let i = 1; i < n; i++) {
-    const a = coastAccel(v[i - 1], gradeDown[i - 1], v[i - 1] < 9.5, style.tread);
+    const a = coastAccel(v[i - 1], gradeDown[i - 1], effort, style.tread);
     v[i] = Math.min(vCorner[i], Math.sqrt(Math.max(4, v[i - 1] * v[i - 1] + 2 * a * DS)));
   }
   for (let i = n - 2; i >= 0; i--) {
-    const lim = Math.sqrt(v[i + 1] * v[i + 1] + 2 * 4.6 * DS);
+    const lim = Math.sqrt(v[i + 1] * v[i + 1] + 2 * braking * DS);
     if (v[i] > lim) v[i] = lim;
   }
 
@@ -721,7 +760,7 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     // Take-offs are built a little wide and landings wider still: a rider who arrives off line
     // should still come down on the trail.
     for (let i = i0; i <= Math.min(n - 1, iEnd + Math.round(6 / DS)); i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + (i > iLip ? 1.5 : 0.8));
-    addFeature({ kind, s0: i0 * DS, s1: iEnd * DS, lipS: iLip * DS, landS: i0 * DS + geom.land, gap, height: hr });
+    addFeature({ kind, s0: i0 * DS, s1: iEnd * DS, lipS: iLip * DS, landS: i0 * DS + geom.land, rampS0: iGapEnd * DS, rampS1: iEnd * DS, gap, height: hr, speed: geom.vLip });
     return iEnd;
   };
 
@@ -737,33 +776,77 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     return i0 + len;
   };
 
-  const placeDrop = (i0: number, vv: number, tanA: number): number | null => {
-    const hTarget = clamp(0.7 + 0.32 * d + rng.range(-0.15, 0.25), 0.7, 2.6);
-    const tanLip = Math.tan(2 * DEG);
-    const la = clamp((hTarget * 2) / (tanLip + tanA), 6, 18);
-    const h = (la * (tanLip + tanA)) / 2;
-    if (h < 0.55) return null;
-    const iLip = i0 + Math.round(la / DS);
-    if (iLip + Math.round(26 / DS) >= n) return null;
-    for (let i = i0; i <= iLip; i++) {
-      const tt = ((i - i0) * DS) / la;
-      dy[i] = Math.max(dy[i], h * tt * tt);
+  /**
+   * A drop: a level deck built out over the falling trail, a face, a shelf below it and then a
+   * landing ramp that matches the arc of a rider who rolls off at the design speed. Coming in slow
+   * lands flat on the shelf; coming in fast outruns the ramp.
+   */
+  const placeDrop = (i0: number): number | null => {
+    const size = clamp(style.jumpSize, 0.85, 1.15);
+    const h0 = clamp(0.75 + 0.42 * d + rng.range(-0.15, 0.3), 0.9, 3) * size;
+    for (let fall = h0; fall >= 0.8; fall -= 0.25) {
+      let la = 14;
+      let ok = false;
+      let iLip = i0;
+      let vL = 0;
+      let uTd = 0;
+      let tanLand = 0;
+      let ll = 0;
+      let face = 0;
+      let uK = 0;
+      let hL = 0;
+      const dig = clamp(0.25 * fall, 0.25, 0.7);
+      for (let pass = 0; pass < 3; pass++) {
+        iLip = i0 + Math.round(la / DS);
+        if (iLip + Math.round(40 / DS) >= n) return null;
+        vL = v[iLip];
+        const tFall = Math.sqrt((2 * fall) / GRAVITY);
+        uTd = vL * tFall;
+        tanLand = clamp((0.88 * GRAVITY * tFall) / vL, Math.tan(20 * DEG), Math.tan(31 * DEG));
+        ll = clamp(0.45 * uTd + 1.2, 3.5, 9);
+        uK = Math.max(1.5, uTd - 0.3 * ll);
+        face = fall - (uTd - uK) * tanLand;
+        const tanAfter = avgGrade(iLip, uK + ll);
+        if (face < 0.4 || tanLand - tanAfter < 0.14) break;
+        // Deck height that leaves the ramp its full length before it runs into the trail.
+        hL = face - tanAfter * uK + ll * (tanLand - tanAfter) - dig;
+        const want = (2 * hL) / Math.max(0.05, avgGrade(i0, la));
+        ok = hL > 0.3 && want >= 5 && want <= 24;
+        la = clamp(want, 5, 24);
+      }
+      if (!ok) continue;
+      hL = (la * avgGrade(i0, la)) / 2;
+      iLip = i0 + Math.round(la / DS);
+      const yLip = yBase[iLip] + hL;
+      const iK = iLip + Math.round(uK / DS);
+      // Deck: eases away from the trail and ends level.
+      for (let i = i0; i <= iLip; i++) {
+        const tt = ((i - i0) * DS) / la;
+        dy[i] = Math.max(dy[i], yLip - yBase[i] - (hL + yBase[iLip] - yBase[i0]) * (1 - tt) * (1 - tt));
+      }
+      // Face and shelf.
+      for (let i = iLip + 1; i <= iK; i++) dy[i] = yLip - face - yBase[i];
+      // Landing ramp, down to a little below the trail.
+      let iE = iK;
+      for (let i = iK + 1; i < n - 1; i++) {
+        const yy = yLip - face - tanLand * (i - iK) * DS;
+        if (yy <= yBase[i] - dig) break;
+        dy[i] = yy - yBase[i];
+        iE = i;
+      }
+      // Run-out: back up to the trail over about a second of riding.
+      const runOut = Math.round(clamp(vL * 0.9, 7, 14) / DS);
+      const depth = dy[iE];
+      for (let i = iE + 1; i <= Math.min(n - 1, iE + runOut); i++) dy[i] = depth * (1 - smoothstep(iE, iE + runOut, i));
+      boxBlurRange(dy, iK - Math.round(1 / DS), Math.min(n - 1, iK + Math.round(1.5 / DS)), 2, 2);
+      boxBlurRange(dy, iE - Math.round(2.5 / DS), Math.min(n - 1, iE + Math.round(3 / DS)), 3, 2);
+      const iEnd = Math.min(n - 1, iE + runOut);
+      for (let i = i0; i <= iEnd; i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + (i > iLip ? 1.5 : 0.7));
+      if (style.tread !== Surface.Snow) for (let i = iLip - Math.round(2.5 / DS); i <= iLip + 1; i++) t.surface[i] = Surface.Rock;
+      addFeature({ kind: 'drop', s0: i0 * DS, s1: iEnd * DS, lipS: iLip * DS, landS: iLip * DS + uTd, rampS0: iK * DS, rampS1: iE * DS, gap: uTd, height: fall, speed: vL });
+      return iEnd;
     }
-    // Near-vertical face, then dig a landing ramp that eases back into the trail.
-    const faceEnd = iLip + Math.round(1 / DS);
-    for (let i = iLip + 1; i <= faceEnd; i++) dy[i] = Math.max(dy[i], h * (1 - smoothstep(iLip, faceEnd, i)));
-    const air = (vv * Math.sqrt((2 * h) / GRAVITY)) * 1.05;
-    const landI = iLip + Math.round(air / DS);
-    const digLen = Math.round(clamp(air * 1.25 + 5, 8, 26) / DS);
-    const dig = clamp(0.22 * h + 0.25, 0.3, 0.75);
-    for (let i = faceEnd; i <= Math.min(n - 1, faceEnd + digLen); i++) {
-      const tt = (i - faceEnd) / digLen;
-      dy[i] += -dig * Math.sin(Math.PI * clamp(tt, 0, 1)) * (1 - 0.35 * tt);
-    }
-    for (let i = i0; i <= Math.min(n - 1, faceEnd + digLen); i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + (i > iLip ? 1.3 : 0.7));
-    if (style.tread !== Surface.Snow) for (let i = iLip - Math.round(2.5 / DS); i <= faceEnd; i++) t.surface[i] = Surface.Rock;
-    addFeature({ kind: 'drop', s0: i0 * DS, s1: (faceEnd + digLen) * DS, lipS: iLip * DS, landS: landI * DS, gap: air, height: h });
-    return faceEnd + digLen;
+    return null;
   };
 
   const placeRockGarden = (i0: number, len: number): number => {
@@ -779,8 +862,8 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
 
   const lipBase = 13 + 2.6 * d + 4 * (style.jumpSize - 1);
   /** Longest flight (s), longest gap (m) and tallest lip (m) a jump may ask for at this difficulty. */
-  const airCap = (0.58 + 0.19 * d) * style.jumpSize;
-  const gapCap = (4.5 + 2.3 * d) * style.jumpSize;
+  const airCap = (0.7 + 0.2 * d) * style.jumpSize;
+  const gapCap = Math.min(17, (5.5 + 2.6 * d) * style.jumpSize);
   const hrMax = (0.78 + 0.3 * d) * style.jumpSize;
   const runAhead = (i: number, kTol: number, iMax: number): number => {
     let j = i;
@@ -803,11 +886,11 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
       case 'jumps':
         return [0.6, dbl * 1.6, 0.1 + 0.03 * d, 0.12, 0, 0.02];
       case 'flow':
-        return [0.34, dbl * 0.4, 0.03, 0.42, 0, 0.14];
+        return [0.46, dbl * 0.6, 0.07, 0.32, 0, 0.06];
       case 'tech':
         return [0.12, dbl * 0.3, 0.36, 0.1, 0.4 + 0.3 * style.roughness, 0.06];
       case 'traverse':
-        return [0.18, 0, 0.04, 0.62, 0.05 * style.roughness, 0.1];
+        return [0.3, 0, 0.06, 0.5, 0.05 * style.roughness, 0.08];
       case 'switchbacks':
         return [0.08, 0, 0, 0.5, 0.06 * style.roughness, 0.3];
       case 'chute':
@@ -843,8 +926,8 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
         const room = kind === 'double' ? roomStraight : roomGentle;
         const geom = sizeJump(kind, vv, tanA, lipBase + rng.range(-2.5, 3), airCap, gapCap * (kind === 'double' ? 0.8 : 1), hrMax);
         if (geom && geom.total + 3 < room) end = placeJump(cur, kind, geom) + Math.round(clamp(vv * rng.range(0.8, 1.35), 7, 20) / DS);
-      } else if (pick === 'drop' && vv > 5 && tanA > 0.09 && roomStraight > 38) {
-        const e = placeDrop(cur, vv, tanA);
+      } else if (pick === 'drop' && vv > 5 && tanA > 0.09 && roomStraight > 52) {
+        const e = placeDrop(cur);
         if (e !== null) end = e + Math.round(rng.range(9, 16) / DS);
       } else if (pick === 'rocks' && roomCurvy > 16) {
         end = placeRockGarden(cur, Math.min(roomCurvy - 3, rng.range(14, 30))) + Math.round(rng.range(7, 13) / DS);

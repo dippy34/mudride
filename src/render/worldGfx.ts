@@ -37,7 +37,7 @@ export class WorldGfx {
     gfx.saturation = env.saturation;
     gfx.tint.setHex(env.tint, THREE.SRGBColorSpace);
     yield 0.02;
-    const tg = buildTerrainTextures(world.terrain, world.scatter, world.level, gfx.globals.uSunDir.value);
+    const tg = buildTerrainTextures(world.terrain, world.scatter, world.level, gfx.globals.uSunDir.value, world.trail);
     let tex;
     for (;;) {
       const r = tg.next();

@@ -1,6 +1,7 @@
-// Cameras: the chase camera you ride with, a helmet view, trackside replay shots and menu orbits.
+// Cameras: the chase camera you ride with (and its over-the-shoulder, side-on, helmet and bar views),
+// trackside replay shots and menu orbits.
 import * as THREE from 'three';
-import { clamp, damp, dampAngle, lerp, smoothstep } from '../core/math';
+import { angleDelta, clamp, damp, dampAngle, lerp, smoothstep } from '../core/math';
 import { BikePose } from '../sim/pose';
 import { SPECIES, SpeciesShape } from '../render/species';
 import { TreeSpecies } from '../sim/levels';
@@ -8,7 +9,24 @@ import { TreeSet } from '../sim/scatter';
 import { Terrain } from '../sim/terrain';
 import { Trail } from '../sim/trail';
 
-export type CamMode = 'chase' | 'far' | 'first' | 'orbit' | 'replay' | 'crash';
+/** Views the rider can cycle through while riding. */
+export type RideCam = 'chase' | 'right' | 'left' | 'side' | 'first' | 'bar';
+export type CamMode = RideCam | 'orbit' | 'replay' | 'crash';
+
+export const RIDE_CAMS: RideCam[] = ['chase', 'right', 'left', 'side', 'first', 'bar'];
+export const RIDE_CAM_NAMES: Record<RideCam, string> = {
+  chase: 'Behind',
+  right: 'Behind right',
+  left: 'Behind left',
+  side: 'Side on',
+  first: 'Helmet',
+  bar: 'Bar cam',
+};
+
+/** True for the views that sit on the rider and should hide the head mesh. */
+export function isOnboard(mode: CamMode): boolean {
+  return mode === 'first' || mode === 'bar';
+}
 
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
@@ -25,7 +43,7 @@ export class CameraRig {
   orbitHeight = 1.1;
   orbitSpeed = 0.12;
   orbitLook = 0.2;
-  baseFov = 64;
+  baseFov = 76;
 
   private heading = 0;
   private pos = new THREE.Vector3();
@@ -40,6 +58,9 @@ export class CameraRig {
   private replayStyle = 0;
   private replayCount = 0;
   private pitchSmooth = 0;
+  private airSmooth = 0;
+  private dip = 0;
+  private sideSign = 1;
 
   private trees: TreeSet | null = null;
   private shapes: SpeciesShape[] = [];
@@ -73,6 +94,8 @@ export class CameraRig {
 
   addShake(amount: number): void {
     this.shake = Math.min(1.2, this.shake + amount);
+    // A hit also drops the camera for a moment, the way a rider's eyes do on a landing.
+    this.dip = Math.min(0.3, this.dip + amount * 0.16);
   }
 
   private ground(x: number, z: number): number {
@@ -90,33 +113,73 @@ export class CameraRig {
     let roll = 0;
     const k = (lambda: number): number => (this.fresh ? 1 : 1 - Math.exp(-lambda * dt));
 
-    if (this.mode === 'chase' || this.mode === 'far') {
-      const far = this.mode === 'far';
-      const want = speed > 3 ? Math.atan2(vx, vz) : p.yaw;
-      this.heading = this.fresh ? want : dampAngle(this.heading, want, speed > 3 ? 5.2 : 2.5, dt);
-      const fast = smoothstep(5, 22, speed);
-      const dist = (far ? 6.6 : 3.7) + 1.1 * fast;
-      const height = (far ? 2.7 : 1.4) + 0.2 * fast;
+    if (this.mode === 'chase' || this.mode === 'right' || this.mode === 'left') {
+      const want = speed > 2.5 ? Math.atan2(vx, vz) : p.yaw;
+      const fast = smoothstep(4, 20, speed);
+      // The boom swings round more slowly than the bike turns, so in a corner the bike carves across
+      // the frame and you see it lean instead of watching a fixed rear wheel.
+      this.heading = this.fresh ? want : dampAngle(this.heading, want, speed > 2.5 ? lerp(3.4, 4.8, fast) : 2.5, dt);
+      const lag = angleDelta(this.heading, want);
+      this.airSmooth = this.fresh ? p.air : damp(this.airSmooth, p.air, p.air > this.airSmooth ? 3.5 : 6, dt);
+      const air = this.airSmooth;
+      const dist = 2.85 + 0.75 * fast + 0.6 * air;
+      const height = 1.2 + 0.12 * fast + 0.4 * air;
       const sx = Math.sin(this.heading);
       const cz = Math.cos(this.heading);
       // Follow the slope: on steep trail the camera stays behind *and above* the rider.
-      const slope = clamp(Math.atan2(vy, Math.max(speed, 3)), -0.7, 0.5);
-      this.pitchSmooth = this.fresh ? slope : damp(this.pitchSmooth, slope, 2.4, dt);
-      const back = dist * Math.cos(this.pitchSmooth * 0.55);
-      const lift = height - dist * Math.sin(this.pitchSmooth * 0.55);
-      tmp.set(p.x - sx * back, p.y - 0.5 + lift, p.z - cz * back);
+      const slope = clamp(Math.atan2(vy, Math.max(speed, 3)), -0.75, 0.5);
+      this.pitchSmooth = this.fresh ? slope : damp(this.pitchSmooth, slope, 2.6, dt);
+      const back = dist * Math.cos(this.pitchSmooth * 0.6);
+      const lift = height - dist * Math.sin(this.pitchSmooth * 0.6);
+      // Over-the-shoulder views slide the boom sideways; the plain view only drifts a little to the
+      // outside of a turn so the exit of the corner is in sight.
+      const shoulder = this.mode === 'right' ? 1.15 : this.mode === 'left' ? -1.15 : clamp(-lag * 1.1, -0.55, 0.55);
+      tmp.set(p.x - sx * back - cz * shoulder, p.y - 0.5 + lift, p.z - cz * back + sx * shoulder);
+      const g = this.ground(tmp.x, tmp.z) + 0.8;
+      if (tmp.y < g) tmp.y = g;
+      this.pos.x = lerp(this.pos.x, tmp.x, k(10));
+      this.pos.z = lerp(this.pos.z, tmp.z, k(10));
+      this.pos.y = lerp(this.pos.y, tmp.y, k(5.5));
+      const g2 = this.ground(this.pos.x, this.pos.z) + 0.55;
+      if (this.pos.y < g2) this.pos.y = g2;
+      // Look well down the trail: further at speed, and down towards the landing while airborne.
+      const ahead = 3.2 + speed * 0.2;
+      const hx = speed > 2.5 ? vx / speed : Math.sin(p.yaw);
+      const hz = speed > 2.5 ? vz / speed : Math.cos(p.yaw);
+      tmp2.set(p.x + hx * ahead - cz * shoulder * 0.35, p.y - 0.18 + clamp(vy * 0.055, -1.4, 0.9) - 0.5 * air, p.z + hz * ahead + sx * shoulder * 0.35);
+      this.look.lerp(tmp2, k(12));
+      targetFov = this.baseFov + 13 * fast + 3 * air;
+      roll = -p.lean * 0.2 * (1 - 0.6 * p.air) - clamp(lag, -0.5, 0.5) * 0.1;
+    } else if (this.mode === 'side') {
+      // Side-on tracking shot: the best seat in the house for jumps and manuals.
+      const want = speed > 2.5 ? Math.atan2(vx, vz) : p.yaw;
+      this.heading = this.fresh ? want : dampAngle(this.heading, want, 2.2, dt);
+      const sx = Math.sin(this.heading);
+      const cz = Math.cos(this.heading);
+      if (this.fresh) this.sideSign = 1;
+      const out = 5.6 + smoothstep(8, 22, speed) * 1.6;
+      tmp.set(p.x - cz * out * this.sideSign + sx * 1.4, p.y + 0.35, p.z + sx * out * this.sideSign + cz * 1.4);
       const g = this.ground(tmp.x, tmp.z) + 0.9;
       if (tmp.y < g) tmp.y = g;
-      this.pos.x = lerp(this.pos.x, tmp.x, k(11));
-      this.pos.z = lerp(this.pos.z, tmp.z, k(11));
-      this.pos.y = lerp(this.pos.y, tmp.y, k(6));
-      const g2 = this.ground(this.pos.x, this.pos.z) + 0.6;
-      if (this.pos.y < g2) this.pos.y = g2;
-      const ahead = 2.2 + speed * 0.14;
-      tmp2.set(p.x + sx * ahead, p.y - 0.25 + vy * 0.05, p.z + cz * ahead);
-      this.look.lerp(tmp2, k(13));
-      targetFov = this.baseFov + 13 * fast;
-      roll = -p.lean * 0.11 * (1 - p.air);
+      this.pos.x = lerp(this.pos.x, tmp.x, k(8));
+      this.pos.z = lerp(this.pos.z, tmp.z, k(8));
+      this.pos.y = lerp(this.pos.y, tmp.y, k(4));
+      tmp2.set(p.x + sx * 1.6, p.y - 0.2, p.z + cz * 1.6);
+      this.look.lerp(tmp2, k(14));
+      targetFov = this.baseFov - 12;
+    } else if (this.mode === 'bar') {
+      // Chest height just behind the bars: hands, stem and front wheel fill the bottom of the frame.
+      const yaw = p.yaw + p.steer * 0.12;
+      this.heading = this.fresh ? yaw : dampAngle(this.heading, yaw, 18, dt);
+      this.pitchSmooth = this.fresh ? p.pitch : damp(this.pitchSmooth, p.pitch, 10, dt);
+      const sx = Math.sin(this.heading);
+      const cz = Math.cos(this.heading);
+      const cp = Math.cos(this.pitchSmooth);
+      const sp = Math.sin(this.pitchSmooth);
+      this.pos.set(p.x + sx * 0.2 * cp, p.y + 0.55 + sp * 0.2, p.z + cz * 0.2 * cp);
+      this.look.set(this.pos.x + sx * cp * 10, this.pos.y + sp * 10 - 2.6, this.pos.z + cz * cp * 10);
+      targetFov = this.baseFov + 16 + 8 * smoothstep(5, 22, speed);
+      roll = -p.lean * 0.8;
     } else if (this.mode === 'first') {
       const hx = head ? head.x : p.x;
       const hy = head ? head.y : p.y + 0.6;
@@ -130,7 +193,7 @@ export class CameraRig {
       const sp = Math.sin(this.pitchSmooth * 0.8);
       this.pos.set(hx + sx * 0.1, hy + 0.07, hz + cz * 0.1);
       this.look.set(this.pos.x + sx * cp * 10, this.pos.y + sp * 10 - 1.6, this.pos.z + cz * cp * 10);
-      targetFov = this.baseFov + 12 + 10 * smoothstep(5, 22, speed);
+      targetFov = this.baseFov + 10 + 9 * smoothstep(5, 22, speed);
       roll = -p.lean * 0.55;
       void headDir;
     } else if (this.mode === 'orbit' || this.mode === 'crash') {
@@ -176,6 +239,10 @@ export class CameraRig {
     this.fov = this.fresh ? targetFov : lerp(this.fov, targetFov, 1 - Math.exp(-4 * dt));
     this.roll = this.fresh ? roll : lerp(this.roll, roll, 1 - Math.exp(-8 * dt));
     cam.position.copy(this.pos);
+    if (this.dip > 0.0005) {
+      cam.position.y -= this.dip;
+      this.dip *= Math.exp(-7 * dt);
+    }
     if (this.shake > 0.001) {
       this.shakeT += dt * 38;
       const s = this.shake * this.shake * 0.11;

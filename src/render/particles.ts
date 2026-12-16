@@ -44,8 +44,8 @@ void main() {
     p += iVel * (1.0 - exp(-k * age)) / k;
     p.y += 0.3 * age;
     p.xz += uWind.xy * uWind.z * age * 1.4;
-    size *= 1.0 + 2.8 * t;
-    alpha *= (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.07, t);
+    size *= 0.8 + 1.5 * t;
+    alpha *= 0.75 * (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.07, t);
     rot += age * 0.4;
   } else if (kind < 1.5) {
     p += iVel * age;
@@ -104,7 +104,7 @@ void main() {
     col *= 0.75 + 0.5 * (vUv.y * 0.5 + 0.5);
   } else {
     a = smoothstep(1.0, 0.2, r2);
-    col = mix(col, uSkyHorizon * 0.9, 0.6);
+    col = mix(col, uSkyHorizon * 0.8, 0.35);
   }
   a *= vColor.a;
   if (a < 0.008) discard;
@@ -237,7 +237,7 @@ export class Particles {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = Math.random() * power;
-      this.emit(P_SPLASH, x, y, z, vx * 0.4 + Math.cos(a) * s, 1 + Math.random() * power * 1.3, vz * 0.4 + Math.sin(a) * s, 0.03 + Math.random() * 0.05, 0.5 + Math.random() * 0.5, 0.75, 0.82, 0.88, 0.7);
+      this.emit(P_SPLASH, x, y, z, vx * 0.4 + Math.cos(a) * s, 1 + Math.random() * power * 1.3, vz * 0.4 + Math.sin(a) * s, 0.012 + Math.random() * 0.022, 0.4 + Math.random() * 0.4, 0.62, 0.68, 0.72, 0.5);
     }
   }
 
@@ -318,8 +318,10 @@ void main() {
     size = 0.009 + rnd * 0.011;
     offset = (right * c.x + up * c.y) * size;
     float vis = sunVisibility(p, uSunDir);
-    col = uSunColor * (0.35 + 0.5 * rnd);
-    alpha = vis * smoothstep(13.0, 8.0, length(rel)) * (0.5 + 0.5 * sin(uTime * (1.0 + rnd) + rnd * 60.0));
+    col = uSunColor * (0.1 + 0.16 * rnd);
+    // Only under the trees, near the ground: against open sky they read as stars.
+    float above = p.y - terrainHeight(p.xz);
+    alpha = vis * smoothstep(13.0, 8.0, length(rel)) * (0.5 + 0.5 * sin(uTime * (1.0 + rnd) + rnd * 60.0)) * (1.0 - smoothstep(2.0, 4.5, above)) * smoothstep(0.05, 0.4, above);
     add = 1.0;
   } else if (iKind < 3.5) {
     // Falling leaves.

@@ -73,19 +73,22 @@ export interface ResultsData {
   total: number;
   unlocked: string[];
   next: LevelDef | null;
+  /** How each built feature went, in riding order (empty on a trail without any). */
+  features: { label: string; size: string; grade: string | null }[];
 }
 
 const TIPS = [
-  'When BRAKE flashes by the speed, you are too fast for what comes next. Brake before the corner, not in it.',
-  'Steering: tap to nudge the line, hold through a berm. Berms hold far more speed than flat turns.',
-  'Hold Space to crouch into a lip and let go at the top: the bike pops higher and further.',
-  'Match the landing: nose down on a downslope, level on a flat. Smooth landings keep your speed.',
-  'Let go of a trick before you touch down. Tricks only pay out when you ride away clean.',
-  'Clean landings in a row build the flow multiplier. A crash resets it.',
+  'Squeeze Space as you roll up to a jump and let go right on the lip. A longer squeeze means a bigger pop.',
+  'Every take-off has a painted edge and every landing has green flags. Come down between the flags, on the downslope, and you keep your speed.',
+  'Not sure you have the speed? Tables forgive coming up short. Gaps do not.',
+  'Level the bike before the wheels touch: nose a little down for a downslope, flat for flat ground.',
+  'Weight back on the ground lifts the front wheel. Carry it across a set of rollers instead of bouncing through them.',
+  'Push your weight forward down the back of a roller and the bike picks up free speed.',
+  'A trick only counts once hands and feet are back on the bike. Let go early.',
+  'Clean landings in a row build the flow multiplier. A heavy one or a crash knocks it back.',
+  'Brake in a straight line before the corner, then let the berm carry you round.',
+  'Side-on view is the easy way to learn jump timing. The bar camera is the one for feeling the speed.',
   'Medals come from the pace rider. Chase the ghost to find the fast line.',
-  'Lean back with Shift to manual through rollers. Lean forward to press the nose into a landing.',
-  'Stuck in the trees? Press R to get put back on the trail.',
-  'Steering assist helps hold the line. Turn it down in Settings once the trails feel easy.',
   'The hardtail is quick on the pedals but unforgiving. More travel forgives bigger mistakes.',
 ];
 
@@ -149,24 +152,17 @@ const OPTIONS: Opt[] = [
     hint: 'Press C while riding to switch.',
     type: 'seg',
     values: [
-      { v: 'chase', label: 'Chase' },
-      { v: 'far', label: 'Far' },
+      { v: 'chase', label: 'Behind' },
+      { v: 'right', label: 'Right' },
+      { v: 'left', label: 'Left' },
+      { v: 'side', label: 'Side' },
       { v: 'first', label: 'Helmet' },
+      { v: 'bar', label: 'Bars' },
     ],
   },
-  {
-    k: 'assist',
-    label: 'Steering assist',
-    hint: 'Helps hold the line, so keys and touch buttons only have to add the rest. Off is pure control.',
-    type: 'seg',
-    values: [
-      { v: 'off', label: 'Off' },
-      { v: 'normal', label: 'Normal' },
-      { v: 'strong', label: 'Strong' },
-    ],
-  },
-  { k: 'cue', label: 'Brake cue', hint: 'Warns when you are too fast for the corner or jump ahead.', type: 'seg', values: ONOFF },
-  { k: 'fov', label: 'Field of view', type: 'range', min: 52, max: 80, step: 1, fmt: (v) => `${Math.round(v)}°` },
+  { k: 'cue', label: 'Brake cue', hint: 'Warns when you are carrying too much speed for the corner ahead.', type: 'seg', values: ONOFF },
+  { k: 'fov', label: 'Field of view', type: 'range', min: 60, max: 95, step: 1, fmt: (v) => `${Math.round(v)}°` },
+  { k: 'steerSens', label: 'Steering sensitivity', hint: 'How quickly a held key or a small stick movement turns the bars.', type: 'range', min: 0.6, max: 1.6, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'ghost', label: 'Ghost rider', hint: 'Your best run, or the pace rider until you set one.', type: 'seg', values: ONOFF },
   { k: 'shake', label: 'Camera shake', type: 'seg', values: ONOFF },
   { k: 'blur', label: 'Speed blur', type: 'seg', values: ONOFF },
@@ -183,30 +179,46 @@ const OPTIONS: Opt[] = [
 ];
 
 const HELP_KEYS: [string, string][] = [
-  ['Pedal', '<span class="kbd">W</span> <span class="kbd">↑</span>'],
-  ['Brake', '<span class="kbd">S</span> <span class="kbd">↓</span>'],
-  ['Steer · whip in the air', '<span class="kbd">A</span> <span class="kbd">D</span> <span class="kbd">←</span> <span class="kbd">→</span>'],
-  ['Crouch · release to hop', '<span class="kbd">Space</span>'],
-  ['Lean back · manual · backflip', '<span class="kbd">Shift</span> <span class="kbd">K</span>'],
-  ['Lean forward · frontflip', '<span class="kbd">F</span> <span class="kbd">I</span>'],
-  ['Spin left / right', '<span class="kbd">Q</span> <span class="kbd">E</span>'],
-  ['Tricks (hold in the air)', '<span class="kbd">1</span>–<span class="kbd">5</span>'],
-  ['Back on the trail', '<span class="kbd">R</span>'],
+  ['Pedal', '<span class="kbd">W</span>'],
+  ['Brake · keep holding at a stop to roll backwards', '<span class="kbd">S</span>'],
+  ['Steer', '<span class="kbd">A</span> <span class="kbd">D</span>'],
+  ['Load the bike · let go on the lip to pop', '<span class="kbd">Space</span>'],
+  ['Weight back · front wheel up', '<span class="kbd">↓</span>'],
+  ['Weight forward · rear wheel up, pump a downslope', '<span class="kbd">↑</span>'],
+  ['Back to just before the last feature', '<span class="kbd">R</span>'],
   ['Restart the run', '<span class="kbd">T</span>'],
-  ['Camera', '<span class="kbd">C</span>'],
+  ['Change the view', '<span class="kbd">C</span>'],
   ['Pause', '<span class="kbd">Esc</span> <span class="kbd">P</span>'],
   ['Hide the HUD', '<span class="kbd">H</span>'],
   ['Mute', '<span class="kbd">M</span>'],
 ];
 
+const HELP_AIR: [string, string][] = [
+  ['Tip the nose up / down · flips', '<span class="kbd">↓</span> <span class="kbd">↑</span>'],
+  ['Spin left / right', '<span class="kbd">←</span> <span class="kbd">→</span>'],
+  ['Whip the back end out', '<span class="kbd">A</span> <span class="kbd">D</span>'],
+  ['Hands off · a quick tap spins the bars', '<span class="kbd">W</span>'],
+  ['Stretch out behind the bike', '<span class="kbd">S</span>'],
+  ['Pick a trick directly', '<span class="kbd">1</span>–<span class="kbd">5</span>'],
+];
+
 const HELP_PAD: [string, string][] = [
   ['Pedal / brake', 'RT / LT'],
-  ['Steer · lean', 'Left stick'],
-  ['Crouch · hop', 'A'],
-  ['Spin', 'LB / RB'],
-  ['Tricks', 'X · Y · B · D-pad ↑ ↓'],
-  ['Back on the trail', 'Back / View'],
+  ['Steer · tricks in the air', 'Left stick'],
+  ['Weight · flips and spins in the air', 'Right stick'],
+  ['Load the bike · pop', 'A'],
+  ['Tailwhip / feet off', 'X / B'],
+  ['Back to just before the last feature', 'Y'],
+  ['Change the view', 'RB'],
+  ['Restart the run', 'Back / View'],
   ['Pause', 'Start / Menu'],
+];
+
+const HELP_TOUCH: [string, string][] = [
+  ['Steer · tricks in the air', 'Left pad'],
+  ['Weight · flips and spins in the air', 'Right pad'],
+  ['Load the bike · pop', 'JUMP, hold and release'],
+  ['Back to just before the last feature', 'RESET'],
 ];
 
 export class UI {
@@ -324,11 +336,17 @@ export class UI {
 <div class="screen page shade-full" data-s="help">
   <header><h1 class="h">How to ride</h1><div class="sub"></div><button class="btn small back" data-act="back" data-focus><span>Back</span></button></header>
   <div class="narrow panel scroll">
+    <p class="help-lead">Roll in, squeeze the bike into the take-off, let go on the lip, and bring both wheels down together between the green flags. Everything else is style.</p>
+    <div class="h help-h">On the ground</div>
     <div class="help-grid">${HELP_KEYS.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
-    <div class="h" style="font-size:1.5em;margin-top:.4em">Gamepad</div>
+    <div class="h help-h">In the air</div>
+    <div class="help-grid">${HELP_AIR.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
+    <div class="h help-h">Gamepad</div>
     <div class="help-grid">${HELP_PAD.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
-    <div class="h" style="font-size:1.5em;margin-top:.4em">Trail wisdom</div>
-    <ul class="tips">${TIPS.slice(0, 7).map((t) => `<li>${t}</li>`).join('')}</ul>
+    <div class="h help-h">Touch</div>
+    <div class="help-grid">${HELP_TOUCH.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
+    <div class="h help-h">Trail wisdom</div>
+    <ul class="tips">${TIPS.slice(0, 8).map((t) => `<li>${t}</li>`).join('')}</ul>
   </div>
 </div>`);
       case 'loading':
@@ -889,6 +907,11 @@ ${
 
   // --- HUD --------------------------------------------------------------------------------------
 
+  /** The HUD layer, for widgets that own their own DOM (see game/featureHud.ts). */
+  get hudRoot(): HTMLElement {
+    return this.hudEl;
+  }
+
   hudShow(on: boolean): void {
     this.hudEl.classList.toggle('on', on);
     if (!on) {
@@ -1075,6 +1098,14 @@ ${
     }
     const mph = this.store.data.settings.mph;
     const headline = !timed ? 'Free ride' : r.newMedal ? `${MEDAL_NAMES[r.medal]} medal` : r.pb ? 'New best' : 'Finished';
+    let features = '';
+    if (r.features.length) {
+      const landed = r.features.filter((f) => f.grade === 'sweet' || f.grade === 'clean').length;
+      const sweet = r.features.filter((f) => f.grade === 'sweet').length;
+      features = `<div class="fxres"><div class="fxres-h"><small>Features landed clean</small><b>${landed} / ${r.features.length}</b>${sweet ? `<span class="good">${sweet} sweet</span>` : ''}</div><div class="fxres-row">${r.features
+        .map((f) => `<i class="r-${f.grade ?? 'none'}" title="${esc(f.label)} ${esc(f.size)}"><em>${esc(f.label.slice(0, 1))}</em></i>`)
+        .join('')}</div></div>`;
+    }
     el.innerHTML = `
 <div style="color:var(--dim);font-weight:700;letter-spacing:.08em;text-transform:uppercase">${esc(r.level.name)} · ${esc(r.level.region)}</div>
 <h1 class="h ${r.newMedal || r.pb ? 'goldc' : ''}" style="margin:0">${headline}</h1>
@@ -1086,6 +1117,7 @@ ${medals ? `<div class="medalrow">${medals}</div>` : ''}
   <div><small>Top speed</small><b>${Math.round(r.topSpeed * (mph ? 2.23694 : 3.6))} ${mph ? 'mph' : 'km/h'}</b></div>
   <div><small>Air time</small><b>${r.air.toFixed(1)} s</b></div>
 </div>
+${features}
 <div style="display:flex;flex-wrap:wrap;gap:.3em 1.2em;color:var(--dim)">${r.earn.map((e) => `<span>${esc(e.label)} <b class="earn">+${num(e.amount)}</b></span>`).join('')}<span style="margin-left:auto;color:var(--ink);font-weight:800">TOKENS <b class="earn">+${num(r.total)}</b></span></div>
 ${r.unlocked.length ? `<div style="color:var(--accent2);font-weight:800">Unlocked: ${r.unlocked.map(esc).join(', ')}</div>` : ''}
 <div class="actions">

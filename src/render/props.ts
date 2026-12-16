@@ -1,9 +1,10 @@
-// Trail furniture: start gate, finish arch, checkpoint flags, corner stakes and jump markers.
+// Trail furniture: start gate, finish arch, checkpoint flags and corner stakes (built features live in features.ts).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { World } from '../sim/world';
 import { Gfx } from './gfx';
 import { patchMaterial } from './shaderlib';
+import { FeatureDressing } from './features';
 import { canvasTexture, makeCanvas } from './textures';
 
 const pt = { x: 0, y: 0, z: 0 };
@@ -64,6 +65,7 @@ export class Props {
   readonly checkpoints: THREE.Vector3[] = [];
   private textures: THREE.Texture[] = [];
   private gfx: Gfx;
+  private features: FeatureDressing;
 
   constructor(gfx: Gfx, world: World) {
     this.gfx = gfx;
@@ -188,16 +190,6 @@ export class Props {
         ground(s, side * (Math.max(hw, crest) + 0.55), v);
         items.push({ x: v.x, y: v.y, z: v.z, rot: trail.headingAt(s), color: Math.abs(k) > 0.07 ? 0xff5a36 : 0xf4f1de, scale: 1 });
       }
-      for (const f of trail.features) {
-        if (f.kind !== 'table' && f.kind !== 'double' && f.kind !== 'drop') continue;
-        const s = f.lipS ?? f.s0;
-        const hw = trail.sample(trail.halfWidth, s) + 0.45;
-        const color = f.kind === 'double' ? 0xff3b30 : f.kind === 'drop' ? 0x3a86ff : 0xffb703;
-        for (const side of [1, -1]) {
-          ground(s - 0.4, side * hw, v);
-          items.push({ x: v.x, y: v.y, z: v.z, rot: trail.headingAt(s), color, scale: 1.45 });
-        }
-      }
       if (items.length) {
         const mesh = new THREE.InstancedMesh(stakeGeo, solid, items.length);
         const m = new THREE.Matrix4();
@@ -217,6 +209,8 @@ export class Props {
         this.group.add(mesh);
       }
     }
+    this.features = new FeatureDressing(gfx, world);
+    this.group.add(this.features.group);
     gfx.addCasters(this.group);
   }
 
@@ -232,5 +226,6 @@ export class Props {
     });
     for (const m of mats) m.dispose();
     for (const t of this.textures) t.dispose();
+    this.features.dispose();
   }
 }

@@ -203,10 +203,12 @@ vec3 lampLight(vec3 wp, vec3 n) {
   float d2 = dot(L, L);
   float d = sqrt(d2);
   L /= max(d, 0.001);
-  float cone = smoothstep(0.70, 0.95, dot(-L, uLampDir));
+  float cone = smoothstep(0.52, 0.97, dot(-L, uLampDir));
+  cone *= cone;
   float spill = 0.05 / (1.0 + d2 * 0.4);
   // A slow falloff and a strong wrap: the trail ahead is lit at a grazing angle and still has to read at speed.
-  float att = (cone + spill) / (1.0 + 0.0045 * d2);
+  // The ground right under the bars is held back so the beam is a long wash, not a hot oval.
+  float att = (cone * (0.3 + 0.7 * smoothstep(1.0, 10.0, d)) + spill) / (1.0 + 0.0038 * d2);
   return uLampColor * att * max(dot(n, L) * 0.5 + 0.5, 0.0);
 }
 `;
