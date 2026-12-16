@@ -97,6 +97,7 @@ npm run typecheck
 
 npx tsx tools/humancheck.ts            # simulated keyboard riders: crashes, medals, time off the tread
 npx tsx tools/paces.ts                 # pace rider times, for src/game/paces.ts
+node tools/audiocheck.cjs "mood=moody&rain=0.85"     # render the sound mix offline and print loudness, peaks and balance
 node tools/shot.cjs "level=amber" out.png            # headless screenshot (needs Playwright)
 node tools/play.cjs "level=amber" wait:state=intro key:Space sleep:3000 shot:out.png
 ```
@@ -116,7 +117,9 @@ Useful URL parameters while developing: `level=<id>`, `mode=freeride`, `bike=<id
 - It has been run and screenshotted only in headless Chromium with software rendering, at one or
   two frames per second. It has not been played on a real GPU, so real-world frame rates, and how
   it feels in the hands, are untested.
-- The sound has never been listened to. It was checked for errors, not for whether it sounds good.
+- The sound has never been listened to. `tools/audiocheck.cjs` measures it (loudness per scene,
+  peaks, clipping, tonal balance) and the mix was balanced against those numbers, but nobody has
+  judged whether it sounds good.
 - Difficulty and medal times are tuned against the simulated riders above, not against people.
   With the steering assist off, keyboard play takes real skill.
 - For a rider who simply follows the brake cue, the bikes are closer to side-grades than upgrades.

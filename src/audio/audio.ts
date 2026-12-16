@@ -70,6 +70,7 @@ export class AudioEngine {
   private pink!: AudioBuffer;
   private roll!: Loop;
   private rumble!: Loop;
+  private grit!: Loop;
   private wind!: Loop;
   private skid!: Loop;
   private trees!: Loop;
@@ -90,6 +91,7 @@ export class AudioEngine {
   private birdTimer = 1;
   private cricketTimer = 0.5;
   private duck = 1;
+  private offline = false;
 
   get ready(): boolean {
     return !!this.ctx && this.ctx.state === 'running';
@@ -129,7 +131,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol.master, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(this.vol.music * 0.8, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(this.vol.music * 1.5, t, 0.05);
     this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
     this.ambBus.gain.setTargetAtTime(this.vol.sfx * 0.8, t, 0.05);
   }
@@ -172,9 +174,15 @@ export class AudioEngine {
     return { src, filter, gain };
   }
 
-  private build(): void {
+  /** Build the graph on an offline context instead, so a tool can render and measure the mix. */
+  attachOffline(ctx: OfflineAudioContext): void {
+    this.offline = true;
+    this.build(ctx as unknown as AudioContext);
+  }
+
+  private build(given?: AudioContext): void {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AC({ latencyHint: 'interactive' });
+    const ctx = given ?? new AC({ latencyHint: 'interactive' });
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
@@ -182,8 +190,18 @@ export class AudioEngine {
     comp.ratio.value = 4;
     comp.attack.value = 0.004;
     comp.release.value = 0.2;
+    // A gentle knee on the way out: loud moments round off instead of clipping.
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(2049);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i / (curve.length - 1)) * 2 - 1;
+      const a = Math.abs(x);
+      curve[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38));
+    }
+    shaper.curve = curve;
+    shaper.oversample = '2x';
     this.master = ctx.createGain();
-    this.master.connect(comp).connect(ctx.destination);
+    this.master.connect(comp).connect(shaper).connect(ctx.destination);
     this.sfx = ctx.createGain();
     this.sfx.connect(this.master);
     this.musicBus = ctx.createGain();
@@ -221,9 +239,10 @@ export class AudioEngine {
 
     this.roll = this.loop(this.pink, 'bandpass', 500, 0.8, this.sfx);
     this.rumble = this.loop(this.pink, 'lowpass', 110, 0.7, this.sfx);
+    this.grit = this.loop(this.white, 'bandpass', 3200, 0.7, this.sfx);
     this.wind = this.loop(this.white, 'bandpass', 600, 0.5, this.sfx);
     this.skid = this.loop(this.white, 'bandpass', 950, 1.4, this.sfx);
-    this.trees = this.loop(this.pink, 'lowpass', 520, 0.3, this.ambBus);
+    this.trees = this.loop(this.pink, 'bandpass', 900, 0.35, this.ambBus);
     this.rain = this.loop(this.white, 'highpass', 1800, 0.3, this.ambBus);
 
     // Freehub: a train of clicks whose playback rate follows the wheel.
@@ -305,7 +324,7 @@ export class AudioEngine {
 
   /** Play a named effect. `a` is an intensity 0..1 where it applies. */
   play(name: string, a = 1): void {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ctx || (!this.offline && this.ctx.state !== 'running')) return;
     const s = this.sfx;
     a = clamp(a, 0, 1.5);
     switch (name) {
@@ -426,7 +445,7 @@ export class AudioEngine {
   /** Per-frame update. Pass null when nobody is riding (menus, pause). */
   update(dt: number, ride: RideAudio | null): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || (!this.offline && ctx.state !== 'running')) return;
     const t = ctx.currentTime;
     const set = (p: AudioParam, v: number, tc = 0.06): void => {
       p.setTargetAtTime(v, t, tc);
@@ -438,8 +457,11 @@ export class AudioEngine {
       set(this.roll.filter.frequency, r[0] + r[1] * v);
       set(this.roll.filter.Q, r[2]);
       set(this.roll.gain.gain, g * r[3] * 0.75, 0.04);
-      set(this.rumble.gain.gain, g * (0.25 + 0.9 * ride.rough) * 0.8, 0.05);
+      set(this.rumble.gain.gain, g * (0.25 + 0.9 * ride.rough) * 0.45, 0.05);
       set(this.rumble.filter.frequency, 80 + 6 * v + 160 * ride.rough);
+      // The crisp top of tyre noise: what tells you how fast the ground is going past.
+      set(this.grit.gain.gain, g * r[3] * (0.16 + 0.1 * ride.rough), 0.04);
+      set(this.grit.filter.frequency, 2400 + 110 * v);
       set(this.wind.filter.frequency, 380 + 55 * v);
       set(this.wind.gain.gain, Math.pow(clamp(v / 24, 0, 1), 2) * (ride.onGround ? 0.3 : 0.42), 0.12);
       const sk = Math.max(ride.skid, clamp((Math.abs(ride.slip) - 1.2) / 4, 0, 1)) * clamp(v / 5, 0, 1) * (ride.onGround ? 1 : 0);
@@ -449,14 +471,14 @@ export class AudioEngine {
       set(this.hub.gain.gain, coast, 0.05);
       set(this.hub.src.playbackRate, clamp(Math.abs(ride.wheelRate) / 21, 0.35, 3.6), 0.05);
     } else {
-      for (const l of [this.roll, this.rumble, this.wind, this.skid]) set(l.gain.gain, 0, 0.1);
+      for (const l of [this.roll, this.rumble, this.grit, this.wind, this.skid]) set(l.gain.gain, 0, 0.1);
       set(this.hub.gain.gain, 0, 0.1);
     }
 
     // Ambience.
     const gust = 0.6 + 0.4 * Math.sin(t * 0.23) * Math.sin(t * 0.071 + 1.3);
-    set(this.trees.gain.gain, (0.05 + 0.16 * this.amb.wind) * gust, 0.4);
-    set(this.rain.gain.gain, this.amb.rain * 0.16, 0.4);
+    set(this.trees.gain.gain, (0.09 + 0.3 * this.amb.wind) * gust, 0.4);
+    set(this.rain.gain.gain, this.amb.rain * 0.12, 0.4);
     this.birdTimer -= dt;
     if (this.birdTimer <= 0 && this.amb.birds > 0) {
       this.birdTimer = (0.7 + Math.random() * 3.2) / this.amb.birds;
@@ -509,6 +531,9 @@ export class AudioEngine {
     const m = this.mood;
     const inten = this.intensity;
     if (inten < 0.02) return;
+    // With no drums or bass under them (menus, results) the pad and arpeggio carry the music alone,
+    // so they come up to fill the space.
+    const solo = 1 + 0.9 * (1 - clamp((inten - 0.2) / 0.4, 0, 1));
     const s16 = step % 16;
     const bar = Math.floor(step / 16);
     const chord = m.chords[bar % m.chords.length];
@@ -526,7 +551,7 @@ export class AudioEngine {
           o.frequency.value = f;
           o.detune.value = det + (Math.random() - 0.5) * 4;
           const g = ctx.createGain();
-          const peak = 0.028 * (0.6 + 0.4 * inten);
+          const peak = 0.05 * (0.6 + 0.4 * inten) * solo;
           g.gain.setValueAtTime(0.0001, t);
           g.gain.linearRampToValueAtTime(peak, t + len * 0.3);
           g.gain.linearRampToValueAtTime(peak * 0.7, t + len * 0.8);
@@ -548,7 +573,7 @@ export class AudioEngine {
       o.type = m.arp;
       o.frequency.value = f;
       const g = ctx.createGain();
-      const peak = 0.05 * (0.45 + 0.55 * inten) * (s16 % 4 === 0 ? 1.15 : 0.85);
+      const peak = 0.085 * (0.45 + 0.55 * inten) * (s16 % 4 === 0 ? 1.15 : 0.85) * solo;
       const tt = ctx.currentTime + when;
       this.env(g, tt, peak, 0.005, dur * 2.4);
       o.connect(g);
