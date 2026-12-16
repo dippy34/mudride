@@ -39,6 +39,8 @@ export interface UiCallbacks {
 }
 
 export interface HudState {
+  /** True while the rider is too fast for what comes next. */
+  brake: boolean;
   time: number;
   /** m/s */
   speed: number;
@@ -150,6 +152,18 @@ const OPTIONS: Opt[] = [
       { v: 'first', label: 'Helmet' },
     ],
   },
+  {
+    k: 'assist',
+    label: 'Steering assist',
+    hint: 'Helps hold the line, so keys and touch buttons only have to add the rest. Off is pure control.',
+    type: 'seg',
+    values: [
+      { v: 'off', label: 'Off' },
+      { v: 'normal', label: 'Normal' },
+      { v: 'strong', label: 'Strong' },
+    ],
+  },
+  { k: 'cue', label: 'Brake cue', hint: 'Warns when you are too fast for the corner or jump ahead.', type: 'seg', values: ONOFF },
   { k: 'fov', label: 'Field of view', type: 'range', min: 52, max: 80, step: 1, fmt: (v) => `${Math.round(v)}°` },
   { k: 'ghost', label: 'Ghost rider', hint: 'Your best run, or the pace rider until you set one.', type: 'seg', values: ONOFF },
   { k: 'shake', label: 'Camera shake', type: 'seg', values: ONOFF },
@@ -349,7 +363,7 @@ export class UI {
   <div class="tl"><div class="timer h" data-q="timer">0:00.00</div><div class="delta" data-q="delta"></div><div class="cp" data-q="cp"></div></div>
   <div class="progress" data-q="progress"><div class="fill" data-q="fill"></div><div class="ghost" data-q="ghost"></div></div>
   <div class="bl"><div class="feed" data-q="feed"></div><div class="score h" data-q="score"></div></div>
-  <div class="br"><div class="speed h" data-q="speed">0</div><div class="unit" data-q="unit">KM/H</div></div>
+  <div class="br"><div class="brakecue" data-q="brake"><i></i><i></i><i></i><b>BRAKE</b></div><div class="speed h" data-q="speed">0</div><div class="unit" data-q="unit">KM/H</div></div>
   <div class="flash" data-q="flash"><div class="big h" data-q="flashBig"></div><div class="sub" data-q="flashSub"></div></div>
   <div class="hint" data-q="hint"></div>
   <div class="intro" data-q="intro"></div>
@@ -916,6 +930,10 @@ ${
     const mph = this.store.data.settings.mph;
     this.text('speed', String(Math.round(s.speed * (mph ? 2.23694 : 3.6))));
     this.text('unit', mph ? 'MPH' : 'KM/H');
+    if (this.last.brake !== String(s.brake)) {
+      this.last.brake = String(s.brake);
+      this.q0('brake').classList.toggle('on', s.brake);
+    }
     this.text('cp', s.timed ? `CHECKPOINT ${Math.min(s.cp, s.cpTotal)} / ${s.cpTotal}` : 'FREE RIDE');
     const fill = `${(clamp(s.progress, 0, 1) * 100).toFixed(1)}%`;
     if (this.last.fill !== fill) {

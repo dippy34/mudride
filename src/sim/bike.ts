@@ -102,6 +102,9 @@ export interface PhysWorld {
   colliders: ColliderGrid | null;
 }
 
+/** Tunables that the headless tools may override. */
+export const TUNE = { slam: 3.6 };
+
 export type CrashReason = 'landing' | 'slam' | 'head' | 'loopout' | 'endo' | 'washout' | 'tree' | 'rock' | 'sideways' | 'trick' | 'water';
 
 export interface BikeEvent {
@@ -488,7 +491,7 @@ export class Bike {
         if (!this.contact[i] && cvel > landVn) landVn = cvel;
         if (need > this.travelTot[i] && cvel > 2.2 && prev <= this.travelTot[i]) {
           this.events.push({ type: 'bottom', a: cvel, b: i });
-          if (cvel > 3.6 + 0.8 * sp.stability && this.grace <= 0) {
+          if (cvel > TUNE.slam + 0.8 * sp.stability && this.grace <= 0) {
             this.comp[i] = need;
             this.crash('slam');
             return landVn;
@@ -636,7 +639,11 @@ export class Bike {
     // --- Steering and yaw -------------------------------------------------------------------------
     if (grounded) {
       const vAbs = Math.max(Math.abs(vf), 0.5);
-      const kMax = Math.min(1 / 2.3, 12.8 / (vAbs * vAbs));
+      // A berm carries part of the cornering load, so the bike can turn harder on one. The ground
+      // leaning into the turn adds about its own slope in g to what the tyres give on the flat.
+      const bankTan = (nX * cosY - nZ * sinY) / Math.max(nY, 0.3);
+      const support = clamp(bankTan * Math.sign(inp.steer), 0, 0.9);
+      const kMax = Math.min(1 / 2.3, (12.8 + GRAVITY * support * 0.9) / (vAbs * vAbs));
       const authority = frontC ? 1 : 0.4;
       const kTarget = inp.steer * kMax * authority;
       const rate = (sp.agility * (frontC ? 1 : 0.5)) / (0.075 + 0.0034 * vAbs * sp.stability);
@@ -674,7 +681,9 @@ export class Bike {
 
     // --- Whip -------------------------------------------------------------------------------------
     {
-      const target = grounded ? 0 : inp.whip * 1.05;
+      let target = grounded ? 0 : inp.whip * 1.05;
+      // The rider straightens a whip by reflex just before touching down, so a held key is safe.
+      if (!grounded && this.vy < -0.5) target *= smoothstep(0.1, 0.42, this.clearance / -this.vy);
       const w = grounded ? 17 : 10.5;
       this.whipRate += (w * w * (target - this.whip) - 2 * 0.82 * w * this.whipRate) * h;
       this.whip += this.whipRate * h;

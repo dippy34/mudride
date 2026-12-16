@@ -101,6 +101,12 @@ void main() {
     #else
       float alpha = clamp((a - 0.42) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0);
       if (alpha < 0.03) discard;
+      // Boughs dissolve when the camera brushes past them instead of smearing across the lens.
+      float camD = distance(vWorld, uCamPos);
+      if (fol > 0.5 && camD < 3.6) {
+        float keep = smoothstep(1.4, 3.6, camD);
+        if (keep < fract(dot(gl_FragCoord.xy, vec2(0.7548777, 0.5698403)))) discard;
+      }
       vec3 albedo = tex.rgb;
       vec3 N;
       float inner = 1.0;

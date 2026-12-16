@@ -10,7 +10,7 @@ import { linearColor } from '../render/shaderlib';
 import { WorldGfx } from '../render/worldGfx';
 import { BikeEvent, BikeInput, CrashReason, neutralInput } from '../sim/bike';
 import { BIKES, bikeById } from '../sim/bikes';
-import { Autopilot } from '../sim/bot';
+import { Autopilot, paceRatio, steerAssist } from '../sim/bot';
 import { LEVELS, LevelDef, dailyLevel } from '../sim/levels';
 import { BikePose, capturePose, copyPose, lerpPose, newPose } from '../sim/pose';
 import { RunMode, Session } from '../sim/session';
@@ -23,7 +23,7 @@ import { Input } from './input';
 import { PACE_TABLE } from './paces';
 import { Ragdoll } from './ragdoll';
 import { Ghost, Recording } from './replay';
-import { MEDAL_NAMES, Settings, Store, medalFor } from './save';
+import { ASSIST_AMOUNT, MEDAL_NAMES, Settings, Store, medalFor } from './save';
 
 type State = 'boot' | 'loading' | 'menu' | 'intro' | 'ride' | 'finish' | 'results' | 'replay' | 'paused';
 
@@ -78,12 +78,14 @@ const CRASH_TEXT: Record<CrashReason, string> = {
 const HINTS: Record<string, string[]> = {
   keyboard: [
     '<span class="kbd">W</span> pedal · <span class="kbd">A</span> <span class="kbd">D</span> steer · <span class="kbd">S</span> brake',
+    'When <b style="color:#ff6a5c">BRAKE</b> flashes, slow down: a corner or a landing is coming',
+    'Tap to nudge the line, hold the key through a berm',
     'Hold <span class="kbd">Space</span> to crouch into a lip, release to pop',
     'In the air: <span class="kbd">Shift</span> backflip · <span class="kbd">Q</span> <span class="kbd">E</span> spin · <span class="kbd">1</span>–<span class="kbd">5</span> tricks',
     '<span class="kbd">R</span> puts you back on the trail · <span class="kbd">C</span> changes the camera',
   ],
-  gamepad: ['RT pedal · LT brake · left stick steers', 'Hold A to crouch into a lip, release to pop', 'In the air: stick back to backflip · LB RB spin · X Y B tricks', 'Back puts you on the trail again'],
-  touch: ['It pedals for you: hold BRAKE before corners', 'Hold HOP into a lip and let go to pop', 'FLIP and TRICK in the air: let go before you land', 'RESET puts you back on the trail'],
+  gamepad: ['RT pedal · LT brake · left stick steers', 'When <b style="color:#ff6a5c">BRAKE</b> flashes, slow down: a corner or a landing is coming', 'Hold A to crouch into a lip, release to pop', 'In the air: stick back to backflip · LB RB spin · X Y B tricks', 'Back puts you on the trail again'],
+  touch: ['It pedals for you: steer with the arrows', 'When <b style="color:#ff6a5c">BRAKE</b> flashes, hold the brake: a corner or a landing is coming', 'Hold HOP into a lip and let go to pop', 'FLIP and TRICK in the air: let go before you land', 'RESET puts you back on the trail'],
 };
 
 const tA = new THREE.Vector3();
@@ -163,7 +165,9 @@ export class Game {
   private qualityDirty = false;
   private fx = { dust: new THREE.Color(), clod: new THREE.Color(), sand: new THREE.Color(), snow: new THREE.Color(0.86, 0.9, 0.98), rock: new THREE.Color(), leaf: new THREE.Color() };
   private ride: RideAudio = { speed: 0, onGround: true, surface: 1, skid: 0, slip: 0, coasting: true, wheelRate: 0, rough: 0.3 };
-  private hudState: HudState = { time: 0, speed: 0, progress: 0, ghost: -1, cp: 0, cpTotal: 0, score: 0, multiplier: 1, pending: 0, timed: true };
+  private playerIn: BikeInput = neutralInput();
+  private brakeCue = false;
+  private hudState: HudState = { brake: false, time: 0, speed: 0, progress: 0, ghost: -1, cp: 0, cpTotal: 0, score: 0, multiplier: 1, pending: 0, timed: true };
   private fpsFrames = 0;
   private fpsTime = 0;
   private fps = 0;
@@ -811,6 +815,12 @@ export class Game {
         inp = this.botIn;
       } else if (driver === 'player') {
         inp = this.input.state;
+        const amount = ASSIST_AMOUNT[this.store.data.settings.assist] ?? 0;
+        if (amount > 0 && session.state === 'running') {
+          Object.assign(this.playerIn, inp);
+          this.playerIn.steer = clamp(inp.steer + steerAssist((this.world as World).trail, bike, session.s, session.d, amount), -1, 1);
+          inp = this.playerIn;
+        }
       }
       session.update(H, inp);
       if (session.events.length) this.handleEvents(live);
@@ -1381,6 +1391,11 @@ export class Game {
     for (const e of session.tricks.pending) pend += e.points;
     h.pending = pend;
     h.timed = this.mode === 'timetrial';
+    // Brake cue, with a little hysteresis so it does not flicker.
+    const ratio = session.state === 'running' && b.onGround && !this.debug.bot ? paceRatio(trail, session.s, b.speed) : 0;
+    if (ratio > 1.16) this.brakeCue = true;
+    else if (ratio < 1.07) this.brakeCue = false;
+    h.brake = this.brakeCue && s.cue;
     this.ui.hud(h, dt);
 
     // Hints: getting unstuck first, then the first-ride tutorial.

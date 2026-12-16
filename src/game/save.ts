@@ -13,7 +13,14 @@ export interface Settings {
   mph: boolean;
   autoPedal: boolean;
   camera: 'chase' | 'far' | 'first';
+  /** Steering assist: a share of the steering the trail needs is added to the rider's own. */
+  assist: 'off' | 'normal' | 'strong';
+  /** Show the brake cue when the rider is too fast for what comes next. */
+  cue: boolean;
 }
+
+/** Share of the trail's steering that each assist level adds. */
+export const ASSIST_AMOUNT: Record<Settings['assist'], number> = { off: 0, normal: 0.5, strong: 0.7 };
 
 export interface LevelRecord {
   /** Best time in seconds (0 = never finished). */
@@ -47,7 +54,7 @@ export interface SaveData {
 const KEY = 'loamline-save-v1';
 
 export function defaultSettings(): Settings {
-  return { quality: 'auto', master: 0.8, music: 0.55, sfx: 0.9, fov: 64, ghost: true, shake: true, blur: true, mph: false, autoPedal: true, camera: 'chase' };
+  return { quality: 'auto', master: 0.8, music: 0.55, sfx: 0.9, fov: 64, ghost: true, shake: true, blur: true, mph: false, autoPedal: true, camera: 'chase', assist: 'normal', cue: true };
 }
 
 export function defaultSave(): SaveData {
@@ -142,7 +149,7 @@ export const MEDAL_NAMES = ['', 'Bronze', 'Silver', 'Gold', 'Platinum'];
 
 /** Medal thresholds from the pace rider's time. */
 export function medalTimes(pace: number): number[] {
-  return [0, pace * 1.42, pace * 1.2, pace * 1.06, pace * 0.97];
+  return [0, pace * 1.3, pace * 1.08, pace * 0.97, pace * 0.9];
 }
 
 export function medalFor(time: number, pace: number): number {

@@ -1,6 +1,10 @@
 // Keyboard, gamepad and touch, folded into one BikeInput plus a few one-shot actions.
-import { approach, clamp } from '../core/math';
+import { clamp } from '../core/math';
 import { BikeInput, neutralInput } from '../sim/bike';
+
+/** Time constants of digital steering (s): towards a held key, and back to centre. */
+export const STEER_TAU_ON = 0.14;
+export const STEER_TAU_OFF = 0.11;
 
 export type Action = 'pause' | 'respawn' | 'restart' | 'camera' | 'confirm' | 'back' | 'photo' | 'mute' | 'blur';
 export type Device = 'keyboard' | 'gamepad' | 'touch';
@@ -214,9 +218,12 @@ export class Input {
     if (analogSteer !== null) {
       this.steer = clamp(analogSteer + steerTarget, -1, 1);
     } else {
-      // Digital steering ramps in and snaps back, so taps make small corrections.
-      const rate = steerTarget === 0 ? 9 : Math.sign(steerTarget) !== Math.sign(this.steer) && this.steer !== 0 ? 12 : 4.2;
-      this.steer = approach(this.steer, steerTarget, rate * dt);
+      // Digital steering is a short lag towards the key. Taps then average out to proportional
+      // steering: a held key is full lock and quick taps are a nudge of matching size.
+      const opposing = steerTarget !== 0 && this.steer !== 0 && Math.sign(steerTarget) !== Math.sign(this.steer);
+      const tau = steerTarget === 0 ? STEER_TAU_OFF : opposing ? STEER_TAU_ON * 0.6 : STEER_TAU_ON;
+      this.steer += (steerTarget - this.steer) * (1 - Math.exp(-dt / tau));
+      if (steerTarget === 0 && Math.abs(this.steer) < 0.003) this.steer = 0;
     }
     if (airborne) {
       st.steer = this.steer * 0.3;

@@ -1,6 +1,6 @@
 // Deterministic placement of trees and rocks. Shared by physics (colliders) and rendering.
 import { Noise2D } from '../core/noise';
-import { clamp, hash2, smoothstep } from '../core/math';
+import { clamp, hash2, lerp, smoothstep } from '../core/math';
 import { ColliderGrid } from './bike';
 import { LevelDef, TreeSpecies } from './levels';
 import { Terrain } from './terrain';
@@ -52,9 +52,15 @@ const loc = { s: 0, d: 0, dist: 0 };
 const nrm = { x: 0, y: 1, z: 0 };
 
 /** Lateral clearance required at arc length s before something may stand next to the trail. */
-function trailClearance(trail: Trail, s: number): number {
+function trailClearance(trail: Trail, s: number, d: number, difficulty: number): number {
   const i = Math.round(trail.idx(s));
-  let c = Math.max(trail.halfWidth[i], trail.bermCrest[i]) + 1.5;
+  // Easy trails run through a wide corridor; hard ones thread between the trunks.
+  const ease = 1 - clamp((difficulty - 1) / 4, 0, 1);
+  let c = Math.max(trail.halfWidth[i], trail.bermCrest[i]) + lerp(1.6, 3.0, ease);
+  // Extra room on the outside of bends, where a rider who is too fast ends up.
+  const k = trail.kappa[i];
+  const v = trail.vDesign[i];
+  if (k * d < 0) c += clamp((Math.abs(k) * v * v) / 9, 0, 1) * lerp(1.2, 2.6, ease);
   const f = trail.featureAt(s);
   if (f && (f.kind === 'table' || f.kind === 'double' || f.kind === 'drop')) c += 1.2;
   if (s < 30 || s > trail.finishS - 40) c += 4;
@@ -104,9 +110,9 @@ export function* buildScatter(level: LevelDef, terrain: Terrain, trail: Trail, c
       p *= 1 - smoothstep(0.68, 0.52, nrm.y) * 0.95;
       if (hash2(gx, gz, seed + 202) > p) continue;
       const dist = terrain.trailDistAt(x, z);
-      if (dist < 14) {
+      if (dist < 17) {
         trail.locate(x, z, -1, loc);
-        if (Math.abs(loc.d) < trailClearance(trail, loc.s) + hash2(gx, gz, seed + 303) * 1.2) continue;
+        if (Math.abs(loc.d) < trailClearance(trail, loc.s, loc.d, level.style.difficulty) + hash2(gx, gz, seed + 303) * 1.2) continue;
       }
       // Species clusters.
       const sn = (noise.simplex(x / 120 + 90, z / 120 + 90) * 0.5 + 0.5) * 0.6 + hash2(gx, gz, seed + 404) * 0.4;
@@ -167,9 +173,9 @@ export function* buildScatter(level: LevelDef, terrain: Terrain, trail: Trail, c
       const u = hash2(gx, gz, seed + 14);
       const radius = 0.3 + 2.3 * u * u * u + 0.5 * u;
       const dist = terrain.trailDistAt(x, z);
-      if (dist < 12) {
+      if (dist < 17) {
         trail.locate(x, z, -1, loc);
-        if (Math.abs(loc.d) < trailClearance(trail, loc.s) + radius * 0.8 - 0.6) continue;
+        if (Math.abs(loc.d) < trailClearance(trail, loc.s, loc.d, level.style.difficulty) + radius * 0.8 - 0.6) continue;
       }
       const squash = 0.55 + 0.4 * hash2(gx, gz, seed + 15);
       rx.push(x);

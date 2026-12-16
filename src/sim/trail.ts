@@ -718,7 +718,9 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     // Round the knuckle and the landing run-out but keep the lip crisp.
     boxBlurRange(dy, iGapEnd - Math.round(1.5 / DS), Math.min(n - 1, iGapEnd + Math.round(1.5 / DS)), 2, 2);
     boxBlurRange(dy, iEnd - Math.round(3 / DS), Math.min(n - 1, iEnd + Math.round(3.5 / DS)), 4, 2);
-    for (let i = i0; i <= Math.min(n - 1, iEnd); i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + 0.35);
+    // Take-offs are built a little wide and landings wider still: a rider who arrives off line
+    // should still come down on the trail.
+    for (let i = i0; i <= Math.min(n - 1, iEnd + Math.round(6 / DS)); i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + (i > iLip ? 1.5 : 0.8));
     addFeature({ kind, s0: i0 * DS, s1: iEnd * DS, lipS: iLip * DS, landS: i0 * DS + geom.land, gap, height: hr });
     return iEnd;
   };
@@ -758,7 +760,7 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
       const tt = (i - faceEnd) / digLen;
       dy[i] += -dig * Math.sin(Math.PI * clamp(tt, 0, 1)) * (1 - 0.35 * tt);
     }
-    for (let i = i0; i <= Math.min(n - 1, faceEnd + digLen); i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + 0.3);
+    for (let i = i0; i <= Math.min(n - 1, faceEnd + digLen); i++) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + (i > iLip ? 1.3 : 0.7));
     if (style.tread !== Surface.Snow) for (let i = iLip - Math.round(2.5 / DS); i <= faceEnd; i++) t.surface[i] = Surface.Rock;
     addFeature({ kind: 'drop', s0: i0 * DS, s1: (faceEnd + digLen) * DS, lipS: iLip * DS, landS: landI * DS, gap: air, height: h });
     return faceEnd + digLen;
@@ -784,6 +786,13 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     let j = i;
     while (j < iMax && Math.abs(t.kappa[j]) < kTol) j++;
     return (j - i) * DS;
+  };
+
+  /** Length of trail behind i that is straight enough to line up for a take-off. */
+  const runBehind = (i: number, kTol: number): number => {
+    let j = i;
+    while (j > 0 && Math.abs(t.kappa[j]) < kTol && (i - j) * DS < 40) j--;
+    return (i - j) * DS;
   };
 
   type Pick = 'table' | 'double' | 'drop' | 'rollers' | 'rocks' | 'none';
@@ -816,12 +825,18 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
     let cur = iS0 + Math.round(rng.range(5, 11) / DS);
     let guard = 0;
     while (cur < iS1 && guard++ < 200) {
+      const pick = picks[rng.weighted(weights)];
+      if (pick === 'table' || pick === 'double' || pick === 'drop') {
+        // A take-off needs a straight run-in: about three quarters of a second after the last bend.
+        const tol = pick === 'table' ? 1 / 55 : 1 / 85;
+        for (let k = 0; k < 14 && cur < iS1 && runBehind(cur, tol) < clamp(v[cur] * 0.75, 6, 13); k++) cur += Math.round(2 / DS);
+        if (cur >= iS1) break;
+      }
       const vv = v[cur];
       const tanA = avgGrade(cur, 24);
       const roomStraight = runAhead(cur, 1 / 85, iS1);
       const roomGentle = runAhead(cur, 1 / 50, iS1);
       const roomCurvy = runAhead(cur, 1 / 24, iS1);
-      const pick = picks[rng.weighted(weights)];
       let end = -1;
       if ((pick === 'table' || pick === 'double') && vv > 6 && tanA < 0.25) {
         const kind = pick;
@@ -855,6 +870,12 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
       t.halfWidth[i] = lerp(style.treadHalfWidth + 1.1, t.halfWidth[i], smoothstep(8 / DS, 22 / DS, i));
     }
     addFeature({ kind: 'finish', s0: t.finishS - 2, s1: t.length });
+  }
+
+  // Width changes ease in over a few metres.
+  {
+    const sm = gaussianSmooth(t.halfWidth, 2.2 / DS);
+    for (let i = 0; i < n; i++) t.halfWidth[i] = Math.max(style.treadHalfWidth, sm[i]);
   }
 
   for (let i = 0; i < n; i++) t.y[i] = yBase[i] + dy[i];
