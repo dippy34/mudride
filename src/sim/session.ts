@@ -320,9 +320,13 @@ export class Session {
     const f = this.featureList[index];
     let grade: LandGrade = land.grade;
     if (this.s < f.rampS0 - 0.6) {
+      // Barely left the ground: that was rolling it, not jumping it.
+      if (land.air < MIN_AIR) return;
       // Short of the landing: on the deck of a table, in the hole of a double, on the shelf of a drop.
+      // It costs speed: a little when the landing was nearly reached on a table, a lot otherwise.
       grade = 'short';
-      bike.scrub(land.grade === 'heavy' ? 0.92 : f.kind === 'table' ? 0.82 : 0.74);
+      const near = f.kind === 'table' && this.s > f.rampS0 - 2.2;
+      bike.scrub(land.grade === 'heavy' ? 0.94 : near ? 0.94 : f.kind === 'table' ? 0.86 : 0.76);
     } else if (this.s > f.rampS1 + 1.5 && grade === 'sweet') {
       // Past the ramp, on the flat: a good save, not a sweet landing.
       grade = 'clean';

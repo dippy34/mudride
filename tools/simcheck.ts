@@ -18,6 +18,7 @@ const opt = (name: string, def: string): string => {
 };
 const quiet = flag('quiet');
 const verbose = flag('verbose');
+const trace = flag('trace');
 
 export interface RunReport {
   level: string;
@@ -28,6 +29,9 @@ export interface RunReport {
   airs: { s: number; dist: number; time: number; height: number; quality: number }[];
   score: number;
   stuck: number;
+  /** How each table, double and drop went: the result, and what the bot did against what it was built for. */
+  features: { index: number; kind: string; result: string; points: number; lipSpeed: number; landAt: number }[];
+  cleaned: number;
 }
 
 export function runBot(world: World, bikeId: string, skill: number, log = false): RunReport {
@@ -37,14 +41,21 @@ export function runBot(world: World, bikeId: string, skill: number, log = false)
   const input = neutralInput();
   const dt = 1 / 120;
   session.begin('timetrial', 0);
-  const report: RunReport = { level: world.level.id, finished: false, time: 0, crashes: [], maxSpeed: 0, airs: [], score: 0, stuck: 0 };
+  const report: RunReport = { level: world.level.id, finished: false, time: 0, crashes: [], maxSpeed: 0, airs: [], score: 0, stuck: 0, features: [], cleaned: 0 };
   let takeoffS = 0;
+  const lipSpeed: number[] = session.featureList.map(() => 0);
+  const landAt: number[] = session.featureList.map(() => 0);
+  let nextLip = 0;
   let lastLog = -1;
   let stuck = 0;
   for (let step = 0; step < 120 * 600; step++) {
     bot.update(session.bike, session.s, input);
     session.update(dt, input);
+    while (nextLip < session.featureList.length && session.s >= session.featureList[nextLip].lipS) lipSpeed[nextLip++] = session.bike.speed;
     for (const ev of session.events) {
+      if (ev.type === 'landing' && ev.feature >= 0) landAt[ev.feature] = session.s;
+      if (ev.type === 'featureResult') report.features.push({ index: ev.index, kind: ev.kind, result: ev.result, points: ev.points, lipSpeed: lipSpeed[ev.index], landAt: landAt[ev.index] });
+      if (ev.type === 'respawn') nextLip = session.featureList.findIndex((f) => f.lipS > session.s);
       if (ev.type === 'crash') report.crashes.push({ reason: ev.reason, s: session.s, speed: ev.speed });
       if (ev.type === 'bike' && ev.ev.type === 'takeoff') takeoffS = session.s;
       if (ev.type === 'bike' && ev.ev.type === 'land') {
@@ -62,7 +73,7 @@ export function runBot(world: World, bikeId: string, skill: number, log = false)
       report.finished = true;
       break;
     }
-    if (log && Math.floor(session.time) !== lastLog && Math.floor(session.time) % 2 === 0) {
+    if (log && trace && Math.floor(session.time) !== lastLog && Math.floor(session.time) % 2 === 0) {
       lastLog = Math.floor(session.time);
       const b = session.bike;
       console.log(
@@ -77,6 +88,16 @@ export function runBot(world: World, bikeId: string, skill: number, log = false)
   report.stuck = stuck;
   report.maxSpeed = session.maxSpeed;
   report.score = session.tricks.score;
+  report.cleaned = session.featuresCleaned;
+  if (log) {
+    for (const r of report.features) {
+      const f = session.featureList[r.index];
+      console.log(
+        `    #${String(r.index).padStart(2)} ${f.kind.padEnd(6)} lip=${f.lipS.toFixed(0).padStart(4)} gap=${f.gap.toFixed(1).padStart(4)} h=${f.height.toFixed(2)} ` +
+          `built for ${(f.speed * 3.6).toFixed(0)} km/h, bot ${(r.lipSpeed * 3.6).toFixed(0)}; sweet spot ${(f.landS - f.lipS).toFixed(1)} m (ramp ${(f.rampS0 - f.lipS).toFixed(1)}..${(f.rampS1 - f.lipS).toFixed(1)}), bot ${r.landAt ? (r.landAt - f.lipS).toFixed(1) : '-'} -> ${r.result} ${r.points}`,
+      );
+    }
+  }
   return report;
 }
 
@@ -163,10 +184,13 @@ function check(level: LevelDef): boolean {
   const skill = parseFloat(opt('skill', '1'));
   const rep = runBot(world, bikeId, skill, verbose);
   const worst = rep.airs.reduce((m, a) => Math.min(m, a.quality), 1);
+  const tally: Record<string, number> = {};
+  for (const f of rep.features) tally[f.result] = (tally[f.result] ?? 0) + 1;
   console.log(
     `  bot(${bikeId}, skill ${skill}): ${rep.finished ? 'FINISHED' : 'DNF'} in ${rep.time.toFixed(1)} s, crashes ${rep.crashes.length}, max ${(rep.maxSpeed * 3.6).toFixed(0)} km/h, ` +
       `airs ${rep.airs.length} (longest ${rep.airs.reduce((m, a) => Math.max(m, a.dist), 0).toFixed(1)} m, worst landing ${worst.toFixed(2)}), score ${rep.score}`,
   );
+  console.log(`  features: ${rep.cleaned}/${world.trail.features.filter((f) => f.kind === 'table' || f.kind === 'double' || f.kind === 'drop').length} cleaned (` + Object.entries(tally).map(([k, v]) => `${k} ${v}`).join(', ') + ')');
   if (!quiet || rep.crashes.length) {
     for (const c of rep.crashes.slice(0, 12)) {
       const f = world.trail.featureAt(c.s);

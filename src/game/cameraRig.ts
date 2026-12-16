@@ -28,6 +28,11 @@ export function isOnboard(mode: CamMode): boolean {
   return mode === 'first' || mode === 'bar';
 }
 
+const DEG = Math.PI / 180;
+/** Chest camera mount in the bike's body space (m): up and forward of the pose origin. */
+const CHEST_UP = 0.3;
+const CHEST_FWD = 0.06;
+
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -107,7 +112,7 @@ export class CameraRig {
    * @param vx,vy,vz velocity of the bike
    * @param time     session time, used to pace replay cuts
    */
-  update(dt: number, p: BikePose, vx: number, vy: number, vz: number, time: number, head?: THREE.Vector3, headDir?: THREE.Vector3): void {
+  update(dt: number, p: BikePose, vx: number, vy: number, vz: number, time: number, head?: THREE.Vector3, headDir?: THREE.Vector3, body?: THREE.Matrix4): void {
     const cam = this.camera;
     const speed = Math.hypot(vx, vz);
     let targetFov = this.baseFov;
@@ -150,7 +155,10 @@ export class CameraRig {
       tmp2.set(p.x + hx * ahead - cz * shoulder * 0.35, p.y - 0.18 + clamp(vy * 0.055, -1.4, 0.9) - 0.5 * air, p.z + hz * ahead + sx * shoulder * 0.35);
       this.look.lerp(tmp2, k(12));
       targetFov = this.baseFov + 13 * fast + 3 * air;
-      roll = -p.lean * 0.2 * (1 - 0.6 * p.air) - clamp(lag, -0.5, 0.5) * 0.1;
+      // Bank a little with the bike (positive lean and positive roll are both to the left), and a touch
+      // more while the boom is still swinging round, so a carve tips the horizon the way it does for
+      // the rider.
+      roll = p.lean * 0.12 * (1 - 0.6 * p.air) + clamp(lag, -0.5, 0.5) * 0.06;
     } else if (this.mode === 'side') {
       // Side-on tracking shot: the best seat in the house for jumps and manuals.
       const want = speed > 2.5 ? Math.atan2(vx, vz) : p.yaw;
@@ -185,18 +193,25 @@ export class CameraRig {
       this.look.lerp(tmp2, k(14));
       targetFov = this.baseFov - 12;
     } else if (this.mode === 'bar') {
-      // Chest height just behind the bars: hands, stem and front wheel fill the bottom of the frame.
-      const yaw = p.yaw + p.steer * 0.12;
+      // Chest mount: forearms, gloves, bars and the front wheel working below fill the lower half.
+      const yaw = p.yaw + p.steer * 0.1;
       this.heading = this.fresh ? yaw : dampAngle(this.heading, yaw, 18, dt);
       this.pitchSmooth = this.fresh ? p.pitch : damp(this.pitchSmooth, p.pitch, 10, dt);
       const sx = Math.sin(this.heading);
       const cz = Math.cos(this.heading);
-      const cp = Math.cos(this.pitchSmooth);
-      const sp = Math.sin(this.pitchSmooth);
-      this.pos.set(p.x + sx * 0.2 * cp, p.y + 0.55 + sp * 0.2, p.z + cz * 0.2 * cp);
-      this.look.set(this.pos.x + sx * cp * 10, this.pos.y + sp * 10 - 2.6, this.pos.z + cz * cp * 10);
-      targetFov = this.baseFov + 16 + 8 * smoothstep(5, 22, speed);
-      roll = -p.lean * 0.8;
+      const tilt = this.pitchSmooth * 0.85 - 22 * DEG;
+      const cp = Math.cos(tilt);
+      const sp = Math.sin(tilt);
+      if (body) {
+        // The mount rides on the bike, so it moves sideways with the lean and dips with the crouch.
+        this.pos.set(0, CHEST_UP, CHEST_FWD).applyMatrix4(body);
+      } else {
+        this.pos.set(p.x + sx * CHEST_FWD, p.y + CHEST_UP, p.z + cz * CHEST_FWD);
+      }
+      this.look.set(this.pos.x + sx * cp * 10, this.pos.y + sp * 10, this.pos.z + cz * cp * 10);
+      targetFov = this.baseFov + 12 + 6 * smoothstep(5, 22, speed);
+      // The mount leans with the bike; a little less than all the way keeps the horizon readable.
+      roll = p.lean * 0.78;
     } else if (this.mode === 'first') {
       const hx = head ? head.x : p.x;
       const hy = head ? head.y : p.y + 0.6;
@@ -206,12 +221,14 @@ export class CameraRig {
       this.pitchSmooth = this.fresh ? p.pitch : damp(this.pitchSmooth, p.pitch, 9, dt);
       const sx = Math.sin(this.heading);
       const cz = Math.cos(this.heading);
-      const cp = Math.cos(this.pitchSmooth * 0.8);
-      const sp = Math.sin(this.pitchSmooth * 0.8);
-      this.pos.set(hx + sx * 0.1, hy + 0.07, hz + cz * 0.1);
-      this.look.set(this.pos.x + sx * cp * 10, this.pos.y + sp * 10 - 1.6, this.pos.z + cz * cp * 10);
+      const tilt = this.pitchSmooth * 0.8 - 13 * DEG;
+      const cp = Math.cos(tilt);
+      const sp = Math.sin(tilt);
+      this.pos.set(hx + sx * 0.12, hy + 0.02, hz + cz * 0.12);
+      this.look.set(this.pos.x + sx * cp * 10, this.pos.y + sp * 10, this.pos.z + cz * cp * 10);
       targetFov = this.baseFov + 10 + 9 * smoothstep(5, 22, speed);
-      roll = -p.lean * 0.55;
+      // A rider keeps their head more upright than the bike.
+      roll = p.lean * 0.5;
       void headDir;
     } else if (this.mode === 'orbit' || this.mode === 'crash') {
       this.orbitAngle += this.orbitSpeed * dt;

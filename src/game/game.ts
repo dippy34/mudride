@@ -312,7 +312,7 @@ export class Game {
   private setCam(mode: CamMode): void {
     if (!this.rig) return;
     this.rig.mode = mode;
-    this.model?.setHeadVisible(!isOnboard(mode));
+    this.model?.setOnboard(mode === 'bar' ? 'chest' : mode === 'first' ? 'helmet' : 'none');
   }
 
   private setBike(id: string): void {
@@ -1131,7 +1131,7 @@ export class Game {
     const model = this.model;
     if (!rig || !model) return;
     const p = this.ragdoll.active ? this.camPose : this.pose;
-    rig.update(dt, p, vx, vy, vz, this.clock, model.headPos, model.headDir);
+    rig.update(dt, p, vx, vy, vz, this.clock, model.headPos, model.headDir, this.ragdoll.active ? undefined : model.bodyMatrix);
     const speed = Math.hypot(vx, vz);
     const s = this.store.data.settings;
     this.gfx.blur = s.blur && rig.mode !== 'orbit' && rig.mode !== 'replay' && rig.mode !== 'crash' && rig.mode !== 'side' ? 0.085 * smoothstep(10, 26, speed) : 0;
@@ -1521,6 +1521,6 @@ export class Game {
     this.input.clearActions();
     this.audio.update(dt, null);
     // The world keeps breathing (wind, clouds) but nothing moves.
-    this.rig?.update(0.0001, this.ragdoll.active ? this.camPose : this.pose, 0, 0, 0, this.clock, this.model?.headPos, this.model?.headDir);
+    this.rig?.update(0.0001, this.ragdoll.active ? this.camPose : this.pose, 0, 0, 0, this.clock, this.model?.headPos, this.model?.headDir, this.ragdoll.active ? undefined : this.model?.bodyMatrix);
   }
 }

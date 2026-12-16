@@ -4,17 +4,23 @@
 //   window.__mv.sheet([{...view}, ...], cols, tileW, tileH)  -> PNG data URL of a contact sheet
 //   window.__mv.show({...view})                             -> render one view to the page
 // View fields: bike, kit, speed (m/s), lean, steer, pitch, whip, look (degrees), compF, compR
-// (total compression, m), crouch, shift, pedal (0..1), crank (degrees), brake, air, height (m),
-// trick, trickBlend, trickPhase, skid, rider (0 hides him), ghost, cam (side, sideL, front, rear,
-// rear34, front34, top, chase, close) or camYaw / camEl / camDist / camFov / camY, and
+// (total compression, m), crouch, charge, shift, pedal (0..1), crank (degrees), brake, air, height (m),
+// manual (degrees the front wheel is up; negative is a nose wheelie; flat ground only), trick,
+// trickBlend, trickPhase, skid, rider (0 hides him), ghost, lamp, cam (side, sideL, front, rear, rear34,
+// front34, top, chase, close) or camYaw / camEl / camDist / camFov / camY, and
 // anim (seconds of simulated time to run the pose springs before the still, crank turning).
+// script: 'pop' (hold a preload for `hold` s, let go, still taken `at` s later) or 'land' (drop in
+// from the air onto `peak` m of compression, still taken `at` s after touchdown).
+// Onboard cameras: mount = 'helmet' | 'chest' | 'sternum' with mUp, mFwd (m; from the bike's centre for
+// 'chest', from the rider's head or breastbone for the other two), mPitch (degrees down), mFov, and
+// onboard = none | helmet | chest for what the model hides.
 import * as THREE from 'three';
-import { DEG } from '../src/core/math';
+import { DEG, clamp, smoothstep } from '../src/core/math';
 import { Bike, COM_HEIGHT } from '../src/sim/bike';
 import { BIKES, bikeById } from '../src/sim/bikes';
 import { LEVELS } from '../src/sim/levels';
 import { BikePose, capturePose, newPose } from '../src/sim/pose';
-import { BikeModel, DEFAULT_KIT, RiderKit } from '../src/render/bikeModel';
+import { BikeModel, DEFAULT_KIT, OnboardView, RiderKit } from '../src/render/bikeModel';
 import { Gfx, QUALITY } from '../src/render/gfx';
 import { patchMaterial } from '../src/render/shaderlib';
 import { Sky } from '../src/render/sky';
@@ -28,6 +34,7 @@ const KITS: RiderKit[] = [
   { jersey: 0x3f7d4f, pants: 0x1d2420, helmet: 0xe9e2c8, accent: 0xf2b134, gloves: 0x16171a, shoes: 0x2a2622, plate: '12' },
   { jersey: 0x2f7fd0, pants: 0x1c222c, helmet: 0xf4f6f8, accent: 0xff5a36, gloves: 0x101418, shoes: 0xe8e8e8, plate: '4' },
   { jersey: 0x2a2c34, pants: 0x15171b, helmet: 0x7d7cf0, accent: 0x9ff3ff, gloves: 0x0e0f12, shoes: 0x15171b, plate: '00' },
+  { jersey: 0xd9482b, pants: 0x2a2320, helmet: 0x22252b, accent: 0xffc857, gloves: 0x1a1a1a, shoes: 0x1b1c20, plate: '88' },
 ];
 
 const CAMS: Record<string, { yaw: number; el: number; dist: number; fov: number; y: number; z?: number }> = {
@@ -45,7 +52,8 @@ const CAMS: Record<string, { yaw: number; el: number; dist: number; fov: number;
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const sheetCanvas = document.getElementById('sheet') as HTMLCanvasElement;
-const gfx = new Gfx(canvas, QUALITY.high);
+// A tight shadow range: the stage is a few metres across, so the contact shadow comes out crisp.
+const gfx = new Gfx(canvas, { ...QUALITY.high, shadowRange: 9 });
 gfx.autoScale = false;
 const g = gfx.globals;
 const env = LEVELS[0].env;
@@ -95,6 +103,9 @@ function ensureModel(v: View): BikeModel {
     modelKey = key;
   }
   model.setRiderVisible(num(v, 'rider', 1) > 0);
+  model.setLamp(num(v, 'lamp', 0) > 0);
+  const ob = String(v.onboard ?? 'none');
+  model.setOnboard((ob === 'helmet' || ob === 'chest' ? ob : 'none') as OnboardView);
   return model;
 }
 
@@ -103,7 +114,8 @@ function buildPose(v: View, crankDeg: number): void {
   const spec = bikeById(String(v.bike ?? 'ridgeline'));
   const b = new Bike(spec);
   const sag = 0.28 * Math.max(spec.travelRear, 0.06);
-  const pitch = num(v, 'pitch', 0) * DEG;
+  const manual = num(v, 'manual', 0) * DEG;
+  const pitch = num(v, 'pitch', 0) * DEG + manual;
   const air = num(v, 'air', 0);
   b.yaw = 0;
   b.pitch = pitch;
@@ -120,7 +132,9 @@ function buildPose(v: View, crankDeg: number): void {
   b.crank = crankDeg * DEG;
   b.crankRate = 0;
   b.crouch = num(v, 'crouch', 0);
-  b.shift = num(v, 'shift', 0);
+  b.charge = num(v, 'charge', 0);
+  b.groundPitch = pitch - manual;
+  b.shift = num(v, 'shift', manual > 0 ? 0.17 : manual < 0 ? -0.12 : 0);
   b.whip = num(v, 'whip', 0) * DEG;
   b.trick = Math.round(num(v, 'trick', 0));
   b.trickBlend = num(v, 'trickBlend', b.trick ? 1 : 0);
@@ -143,11 +157,84 @@ function buildPose(v: View, crankDeg: number): void {
   pose.x = 0;
   pose.y = -(cy * c - cz * s) + num(v, 'height', air > 0.5 ? 1.1 : 0);
   pose.z = -(cy * s + cz * c);
-  ground.rotation.x = -Math.PI / 2 - pitch;
+  if (manual !== 0) {
+    // One wheel up: stand the bike on the other tyre's contact (flat ground).
+    const rear = manual > 0;
+    const ay = -hc + b.comp[rear ? 0 : 1];
+    const az = rear ? -a : L - a;
+    pose.y = spec.wheelRadius - (ay * c - az * s);
+    pose.z = (rear ? -L / 2 : L / 2) - (ay * s + az * c);
+  }
+  ground.rotation.x = -Math.PI / 2 - (pitch - manual);
   ground.visible = num(v, 'ground', 1) > 0;
 }
 
-function setCamera(v: View): void {
+/** Scripted sequences, for the poses that only exist in motion. Returns per-frame overrides. */
+function scripted(v: View, t: number): View {
+  const o: View = { ...v };
+  const script = String(v.script ?? '');
+  if (script === 'pop') {
+    const hold = num(v, 'hold', 1);
+    if (t < hold) {
+      o.crouch = Math.min(1, t / 0.2);
+      const u = 1 - Math.min(1, t / 1);
+      o.charge = 1 - u * u;
+      o.air = 0;
+    } else {
+      const dt = t - hold;
+      o.crouch = Math.max(0, 1 - dt / 0.075);
+      o.charge = 0;
+      o.air = smoothstep(0.04, 0.28, dt - 0.03);
+      o.height = clamp(4.2 * dt - 4.9 * dt * dt, 0, 3);
+      o.compF = o.compR = 0.02 * (1 - (o.air as number));
+    }
+  } else if (script === 'land') {
+    const t0 = 0.4;
+    const peak = num(v, 'peak', 0.3);
+    if (t < t0) {
+      o.air = 1;
+      o.height = 0.9 * (1 - t / t0) * (1 - t / t0) + 0.02;
+      o.compF = o.compR = 0;
+    } else {
+      const dt = t - t0;
+      o.air = 0;
+      o.height = 0;
+      // Compression rises fast and eases back out.
+      const k = dt < 0.09 ? dt / 0.09 : Math.exp(-(dt - 0.09) / 0.22);
+      o.compF = o.compR = 0.03 + peak * k;
+    }
+  }
+  return o;
+}
+
+const mPos = new THREE.Vector3();
+const mDir = new THREE.Vector3();
+const mUpV = new THREE.Vector3();
+
+function setCamera(v: View, m: BikeModel): void {
+  const mount = String(v.mount ?? '');
+  if (mount === 'helmet' || mount === 'chest' || mount === 'sternum') {
+    // Onboard: a point in the bike's body space, looking forward and a little down, rolling with the lean.
+    const bm = m.bodyMatrix;
+    const down = num(v, 'mPitch', mount === 'chest' ? 15 : 8) * DEG;
+    const cam = gfx.camera;
+    if (mount === 'helmet' && v.mUp === undefined) mPos.copy(m.headPos);
+    else if (mount === 'helmet') mPos.set(0, num(v, 'mUp', 0), num(v, 'mFwd', 0)).transformDirection(bm).multiplyScalar(Math.hypot(num(v, 'mUp', 0), num(v, 'mFwd', 0))).add(m.headPos);
+    else if (mount === 'sternum') mPos.set(0, num(v, 'mUp', 0), num(v, 'mFwd', 0)).transformDirection(bm).multiplyScalar(Math.hypot(num(v, 'mUp', 0), num(v, 'mFwd', 0))).add(m.chestPos);
+    else mPos.set(0, num(v, 'mUp', 0.24), num(v, 'mFwd', 0.18)).applyMatrix4(bm);
+    mDir.set(0, -Math.sin(down), Math.cos(down)).transformDirection(bm);
+    mUpV.set(0, 1, 0).transformDirection(bm);
+    cam.fov = num(v, 'mFov', 80);
+    cam.near = 0.05;
+    cam.far = 5000;
+    cam.position.copy(mPos);
+    cam.up.copy(mUpV);
+    cam.lookAt(mPos.clone().add(mDir));
+    cam.up.set(0, 1, 0);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+    return;
+  }
   const preset = CAMS[String(v.cam ?? 'rear34')] ?? CAMS.rear34;
   const yaw = num(v, 'camYaw', preset.yaw) * DEG;
   const el = num(v, 'camEl', preset.el) * DEG;
@@ -168,20 +255,25 @@ let clock = 0;
 function render(v: View): { tris: number; calls: number } {
   const m = ensureModel(v);
   const crank0 = num(v, 'crank', 0);
-  const anim = num(v, 'anim', 0);
+  const script = String(v.script ?? '');
+  let anim = num(v, 'anim', 0);
+  if (script === 'pop') anim = num(v, 'hold', 1) + num(v, 'at', 0.12);
+  else if (script === 'land') anim = 0.4 + num(v, 'at', 0.1);
+  let last = v;
   if (anim > 0) {
-    // Run the model's springs: start from a neutral snap, then hold this view's inputs.
+    // Run the model's springs: start from a snap, then play this view's inputs forward.
     const steps = Math.max(1, Math.round(anim * 60));
     const cadence = num(v, 'cadence', 80) * 6; // degrees per second
     for (let i = 0; i <= steps; i++) {
-      buildPose(v, crank0 + (num(v, 'pedal', 0) > 0 ? (cadence * i) / 60 : 0));
+      last = script ? scripted(v, i / 60) : v;
+      buildPose(last, crank0 + (num(v, 'pedal', 0) > 0 ? (cadence * i) / 60 : 0));
       m.update(pose, i === 0 ? 0 : 1 / 60);
     }
   } else {
     buildPose(v, crank0);
     m.update(pose, 0);
   }
-  setCamera(v);
+  setCamera(last, m);
   gfx.shadowFocus.set(0, 0.8, 0);
   sky.update(gfx.camera);
   clock += 1 / 60;
@@ -237,6 +329,16 @@ const api = {
       ctx.fillText(`${v.label ?? ''}  [${stats.tris} tris, ${stats.calls} draws]`, x + 6, y + 13);
     });
     return sheetCanvas.toDataURL('image/png');
+  },
+  /** Where things sit in the bike's body space for a view: hands, head and breastbone (x left, y up, z forward). */
+  probe(v: View): Record<string, number[]> {
+    render(v);
+    const m = ensureModel(v);
+    const inv = m.bodyMatrix.clone().invert();
+    const r3 = (p: THREE.Vector3): number[] => p.toArray().map((x) => Math.round(x * 1000) / 1000);
+    const j = m.joints;
+    const at = (i: number): THREE.Vector3 => new THREE.Vector3(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]).applyMatrix4(inv);
+    return { handL: r3(at(6)), handR: r3(at(7)), head: r3(m.headPos.clone().applyMatrix4(inv)), chest: r3(m.chestPos.clone().applyMatrix4(inv)), shoulderL: r3(at(2)), hipL: r3(at(0)) };
   },
   bikes: BIKES.map((b) => b.id),
 };

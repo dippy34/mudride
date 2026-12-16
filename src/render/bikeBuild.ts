@@ -91,9 +91,9 @@ export function styleOf(sp: BikeSpec): BikeStyle {
   const st: BikeStyle = {
     paint,
     accent,
-    tyreW: 0.041,
+    tyreW: 0.05,
     tanWall: false,
-    rimDepth: 0.04,
+    rimDepth: 0.046,
     rimColor: DARK,
     rimSurf: SURF.black,
     rimDecal: accentDark ? 0xe9e6dc : accent,
@@ -117,7 +117,7 @@ export function styleOf(sp: BikeSpec): BikeStyle {
   };
   switch (sp.frame) {
     case 'hardtail':
-      st.tyreW = 0.037;
+      st.tyreW = 0.046;
       st.tanWall = true;
       st.rotor = 0.095;
       st.bottle = true;
@@ -130,7 +130,7 @@ export function styleOf(sp: BikeSpec): BikeStyle {
       st.pedalSurf = SURF.ano;
       break;
     case 'jumper':
-      st.tyreW = 0.035;
+      st.tyreW = 0.044;
       st.tanWall = true;
       st.rimColor = accent;
       st.rimSurf = SURF.ano;
@@ -140,7 +140,7 @@ export function styleOf(sp: BikeSpec): BikeStyle {
       st.pedalSurf = SURF.ano;
       break;
     case 'enduro':
-      st.tyreW = 0.043;
+      st.tyreW = 0.053;
       st.rotor = 0.11;
       st.mudguard = true;
       st.guide = true;
@@ -152,7 +152,7 @@ export function styleOf(sp: BikeSpec): BikeStyle {
       st.pedalSurf = SURF.ano;
       break;
     case 'downhill':
-      st.tyreW = 0.046;
+      st.tyreW = 0.056;
       st.rotor = 0.115;
       st.mudguard = true;
       st.guide = true;
@@ -165,7 +165,7 @@ export function styleOf(sp: BikeSpec): BikeStyle {
   }
   if (sp.id === 'halo') {
     // The flagship: stealth frame, deep rims and anodised hardware.
-    st.rimDepth = 0.058;
+    st.rimDepth = 0.066;
     st.spoke = 0x3a3d44;
     st.hub = accent;
     st.hubSurf = SURF.ano;
@@ -253,11 +253,12 @@ function put(parent: THREE.Object3D, geos: Geo[], mat: THREE.Material): THREE.Me
 // Wheel
 // ----------------------------------------------------------------------------------------------------
 
-function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats): WheelRig {
+/** `half` is half the spacing of the dropouts the wheel sits in. */
+function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats, half: number): WheelRig {
   const R = sp.wheelRadius;
   const tw = st.tyreW;
-  const th = tw * 0.92;
-  const kh = 0.009;
+  const th = tw * 0.9;
+  const kh = 0.011;
   const cy = R - kh - th;
   const Rb = cy - th * 0.75;
   const rw = tw * 0.66;
@@ -344,18 +345,18 @@ function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats):
       ki.push(a, b, b + 4, a, b + 4, a + 4);
     }
   };
-  const nk = Math.round((TAU * R) / 0.1);
+  const nk = Math.round((TAU * R) / 0.105);
   // Shoulder facet runs from the crown edge down to the shoulder point.
   const sdx = tw * 0.42;
   const sdr = -th * 0.28;
   const sl = Math.hypot(sdx, sdr);
   for (let i = 0; i < nk; i++) {
     const a = (i / nk) * TAU;
-    const half = (0.5 / nk) * TAU;
-    knob(a, -tw * 0.19, cy + th, 1, 0, tw * 0.15, 0.019, kh);
-    knob(a, tw * 0.19, cy + th, 1, 0, tw * 0.15, 0.019, kh);
-    knob(a + half, tw * 0.6, cy + th * 0.85, sdx / sl, sdr / sl, tw * 0.2, 0.021, kh);
-    knob(a + half, -tw * 0.6, cy + th * 0.85, sdx / sl, -sdr / sl, tw * 0.2, 0.021, kh);
+    const step2 = (0.5 / nk) * TAU;
+    knob(a, -tw * 0.19, cy + th, 1, 0, tw * 0.15, 0.021, kh);
+    knob(a, tw * 0.19, cy + th, 1, 0, tw * 0.15, 0.021, kh);
+    knob(a + step2, tw * 0.6, cy + th * 0.85, sdx / sl, sdr / sl, tw * 0.2, 0.024, kh);
+    knob(a + step2, -tw * 0.6, cy + th * 0.85, sdx / sl, -sdr / sl, tw * 0.2, 0.024, kh);
   }
   detail.push(tag(rawGeo(kp, ki), 0x383734, SURF.rubber));
 
@@ -382,27 +383,27 @@ function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats):
 
   // Spokes (detail only; the blur disc replaces them at speed).
   const rimIn = Rb - d + 0.002;
-  const fl = rear ? 0.04 : 0.036;
-  const fx = rear ? 0.04 : 0.036;
+  const fl = rear ? 0.042 : 0.038;
+  const fx = half * 0.44;
   for (let i = 0; i < 20; i++) {
     const side = i % 2 === 0 ? 1 : -1;
     const ang = (i / 20) * TAU;
     const lace = (Math.floor(i / 2) % 2 === 0 ? 1 : -1) * 0.7;
     const a = v(side * fx, Math.sin(ang + lace) * fl, Math.cos(ang + lace) * fl);
     const b = v(0, Math.sin(ang) * rimIn, Math.cos(ang) * rimIn);
-    detail.push(tag(tube(a, b, 0.003, 0.003, 4, 1, true), st.spoke, SURF.steel));
+    detail.push(tag(tube(a, b, 0.0034, 0.0034, 4, 1, true), st.spoke, SURF.steel));
   }
 
   // Hub, rotor and cassette go into both versions.
   const core = (): Geo[] => {
     const c: Geo[] = [];
-    const hubR = rear ? 0.03 : 0.027;
-    const hubW = rear ? 0.15 : 0.13;
+    const hubR = rear ? 0.032 : 0.029;
+    const hubW = 2 * half - 0.02;
     c.push(tag(cylX(hubR, hubR, hubW * 0.8, 0, 0, 0, 8), st.hub, st.hubSurf));
     c.push(tag(cylX(fl + 0.006, fl + 0.006, 0.008, fx, 0, 0, 10), st.hub, st.hubSurf));
     c.push(tag(cylX(fl + 0.006, fl + 0.006, 0.008, -fx, 0, 0, 10), st.hub, st.hubSurf));
-    c.push(tag(cylX(0.014, 0.014, hubW + 0.03, 0, 0, 0, 6), DARK, SURF.black));
-    const xr = rear ? 0.06 : 0.056;
+    c.push(tag(cylX(0.014, 0.014, hubW + 0.01, 0, 0, 0, 6), DARK, SURF.black));
+    const xr = half - 0.03;
     const rr = st.rotor;
     c.push(tag(ringX(rr - 0.03, rr, 20, xr + 0.002), ALLOY, SURF.steel));
     c.push(tag(ringX(rr - 0.03, rr, 20, xr - 0.002, true), ALLOY, SURF.steel));
@@ -415,8 +416,8 @@ function buildWheel(sp: BikeSpec, st: BikeStyle, rear: boolean, mats: BikeMats):
     }
     c.push(tag(cylX(0.036, 0.036, 0.008, xr, 0, 0, 10), DARK, SURF.black));
     if (rear) {
-      if (sp.frame === 'jumper') c.push(tag(cylX(0.042, 0.042, 0.007, -0.058, 0, 0, 12), 0xa3a6ab, SURF.steel));
-      else for (let i = 0; i < 4; i++) c.push(tag(cylX(lerp(0.1, 0.042, i / 3), lerp(0.1, 0.042, i / 3), 0.006, -0.045 - i * 0.009, 0, 0, 14), 0x9a9da2, SURF.steel));
+      if (sp.frame === 'jumper') c.push(tag(cylX(0.042, 0.042, 0.007, -(half - 0.03), 0, 0, 12), 0xa3a6ab, SURF.steel));
+      else for (let i = 0; i < 4; i++) c.push(tag(cylX(lerp(0.1, 0.042, i / 3), lerp(0.1, 0.042, i / 3), 0.006, -(half - 0.05) - i * 0.009, 0, 0, 14), 0x9a9da2, SURF.steel));
     }
     return c;
   };
@@ -461,9 +462,9 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
   const saddle = bb.clone().addScaledVector(sd, f.saddle);
   const fs = st.frameSurf;
   const paint = st.paint;
-  /** Half the rear dropout spacing, and where the chain runs. */
-  const DROP = 0.086;
-  const chainX = -0.064;
+  /** Half the rear dropout spacing (the fat tyre sets it), and where the chain runs. */
+  const DROP = st.tyreW + 0.046;
+  const chainX = -(DROP - 0.03);
   const ringR = 0.08;
   const cogR = sp.frame === 'jumper' ? 0.04 : 0.062;
 
@@ -498,29 +499,29 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
 
   // --- Front triangle -----------------------------------------------------------------------------
   // Tapered head tube, fat at the lower bearing.
-  add(sweep([htBot.clone().addScaledVector(us, -0.018), htBot.clone().addScaledVector(us, 0.03), htTop.clone().addScaledVector(us, 0.014)], [0.047, 0.044, 0.039], [0.047, 0.044, 0.039], { seg: 8 }), paint, fs);
+  add(sweep([htBot.clone().addScaledVector(us, -0.018), htBot.clone().addScaledVector(us, 0.03), htTop.clone().addScaledVector(us, 0.014)], [0.053, 0.05, 0.044], [0.053, 0.05, 0.044], { seg: 8 }), paint, fs);
   const dtA = htBot.clone().addScaledVector(us, 0.03).addScaledVector(nf, -0.032);
-  add(sweep(along(dtA, bb, [0, 0.12, 0.34, 0.72, 1]), [0.037, 0.039, 0.04, 0.042, 0.044], [0.058, 0.049, 0.044, 0.046, 0.05], { seg: 8, power: 2.6 }), paint, fs);
+  add(sweep(along(dtA, bb, [0, 0.12, 0.34, 0.72, 1]), [0.042, 0.045, 0.046, 0.048, 0.05], [0.066, 0.056, 0.05, 0.052, 0.056], { seg: 8, power: 2.6 }), paint, fs);
   const ttA = htTop.clone().addScaledVector(us, -0.034).addScaledVector(nf, -0.032);
   const ttB = bb.clone().addScaledVector(sd, f.stLen * f.ttJoin);
   const ttC = ttA.clone().lerp(ttB, 0.5);
   ttC.y -= 0.03;
-  add(sweep(bez(ttA, ttC, ttB, 4), [0.033, 0.031, 0.029, 0.027, 0.026], [0.045, 0.034, 0.029, 0.027, 0.026], { seg: 8, power: 2.5 }), paint, fs);
-  add(sweep([bb, stTop], [0.0275, 0.025], [0.0275, 0.025], { seg: 8 }), paint, fs);
-  add(sweep([ttB.clone().lerp(ttA, 0.22), stTop.clone().addScaledVector(sd, -0.03)], 0.015, 0.018, { seg: 6, power: 2.5 }), paint, fs);
-  add(cylX(0.043, 0.043, 0.1, 0, bb.y, bb.z, 10), paint, fs);
-  add(cylX(0.032, 0.032, 0.118, 0, bb.y, bb.z, 8), DARK, SURF.black);
+  add(sweep(bez(ttA, ttC, ttB, 4), [0.038, 0.036, 0.034, 0.032, 0.03], [0.05, 0.04, 0.034, 0.032, 0.03], { seg: 8, power: 2.5 }), paint, fs);
+  add(sweep([bb, stTop], [0.032, 0.029], [0.032, 0.029], { seg: 8 }), paint, fs);
+  add(sweep([ttB.clone().lerp(ttA, 0.22), stTop.clone().addScaledVector(sd, -0.03)], 0.018, 0.021, { seg: 6, power: 2.5 }), paint, fs);
+  add(cylX(0.05, 0.05, 0.11, 0, bb.y, bb.z, 10), paint, fs);
+  add(cylX(0.034, 0.034, 0.13, 0, bb.y, bb.z, 8), DARK, SURF.black);
   // Colour panel on the down tube, a hair proud of the paint.
-  add(sweep(along(dtA, bb, [0.3, 0.5, 0.72]), [0.0412, 0.0422, 0.0432], 0.019, { seg: 8, power: 8 }), st.decal, SURF.accent);
+  add(sweep(along(dtA, bb, [0.3, 0.5, 0.72]), [0.0472, 0.0482, 0.0492], 0.022, { seg: 8, power: 8 }), st.decal, SURF.accent);
   // Seat clamp and the fixed part of the post.
-  add(tube(stTop.clone().addScaledVector(sd, -0.018), stTop.clone().addScaledVector(sd, 0.009), 0.0295, 0.0295, 8), st.hardware, SURF.ano);
-  if (f.dropper > 0) add(tube(stTop, stTop.clone().addScaledVector(sd, 0.045), 0.02, 0.02, 8), DARK, SURF.black);
+  add(tube(stTop.clone().addScaledVector(sd, -0.018), stTop.clone().addScaledVector(sd, 0.009), 0.034, 0.034, 8), st.hardware, SURF.ano);
+  if (f.dropper > 0) add(tube(stTop, stTop.clone().addScaledVector(sd, 0.045), 0.023, 0.023, 8), DARK, SURF.black);
   const dtDir = dtA.clone().sub(bb);
   const dtN = v(0, dtDir.z, -dtDir.y).normalize();
   if (dtN.y < 0) dtN.multiplyScalar(-1);
   if (st.bottle) {
     const u = dtDir.clone().normalize();
-    const b0 = bb.clone().addScaledVector(u, 0.22).addScaledVector(dtN, 0.083);
+    const b0 = bb.clone().addScaledVector(u, 0.22).addScaledVector(dtN, 0.09);
     add(sweep(along(b0, b0.clone().addScaledVector(u, 0.2), [0, 0.06, 0.62, 0.78, 0.9, 1]), [0.03, 0.035, 0.035, 0.028, 0.018, 0.016], [0.03, 0.035, 0.035, 0.028, 0.018, 0.016], { seg: 8 }), 0xe6e3d8, SURF.plastic);
     add(tube(b0.clone().addScaledVector(u, 0.2), b0.clone().addScaledVector(u, 0.224), 0.014, 0.012, 6), st.hardware, SURF.plastic);
   }
@@ -528,7 +529,7 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
   // --- Seat post and saddle (slides along the seat tube on dropper bikes) -----------------------------
   {
     const S: Geo[] = [];
-    S.push(tag(tube(stTop.clone().addScaledVector(sd, -(f.dropper + 0.03)), saddle.clone().addScaledVector(sd, -0.03), 0.0165, 0.0165, 8), 0x3a3d44, SURF.black));
+    S.push(tag(tube(stTop.clone().addScaledVector(sd, -(f.dropper + 0.03)), saddle.clone().addScaledVector(sd, -0.03), 0.019, 0.019, 8), 0x3a3d44, SURF.black));
     S.push(tag(rbox(0.04, 0.026, 0.06, 0.009, 0, saddle.y - 0.032, saddle.z + 0.004), DARK, SURF.black));
     const sg = new THREE.SphereGeometry(1, 10, 6);
     const pa = sg.attributes.position as THREE.BufferAttribute;
@@ -538,7 +539,7 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
       pa.setX(i, pa.getX(i) * lerp(1, 0.3, smoothstep(-0.25, 1, z)));
       pa.setY(i, y > 0 ? y * 0.5 : y);
     }
-    sg.scale(0.078, 0.028, 0.148);
+    sg.scale(0.084, 0.03, 0.152);
     sg.rotateX(sp.frame === 'jumper' ? -0.3 : -0.04);
     sg.translate(0, saddle.y, saddle.z + 0.012);
     S.push(tag(sg, DARK, SURF.plastic));
@@ -549,16 +550,18 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
   }
 
   // --- Rear end ------------------------------------------------------------------------------------
-  const rearWheel = buildWheel(sp, st, true, mats);
+  const rearWheel = buildWheel(sp, st, true, mats, DROP);
   const rr = st.rotor;
+  /** Half the width of the rear end where it passes the tyre. */
+  const WIDE = st.tyreW + 0.024;
   const rearBits = (out: Geo[], ax: V3): void => {
     // Dropouts, axle, brake caliper and derailleur, around the rear axle `ax`.
     for (const s of [1, -1]) out.push(tag(rbox(0.014, 0.064, 0.058, 0.006, s * DROP, ax.y + 0.004, ax.z), DARK, SURF.black));
     out.push(tag(cylX(0.009, 0.009, 2 * DROP + 0.03, 0, ax.y, ax.z, 6), DARK, SURF.black));
-    out.push(tag(rbox(0.032, 0.062, 0.04, 0.009, 0.063, ax.y + rr * 0.72, ax.z + rr * 0.6), DARKER, SURF.black));
+    out.push(tag(rbox(0.032, 0.062, 0.04, 0.009, DROP - 0.024, ax.y + rr * 0.72, ax.z + rr * 0.6), DARKER, SURF.black));
     if (sp.frame === 'jumper') return;
-    out.push(tag(rbox(0.028, 0.042, 0.054, 0.009, -0.086, ax.y - 0.034, ax.z + 0.008), DARKER, SURF.black));
-    out.push(tag(sweep([v(-0.082, ax.y - 0.05, ax.z + 0.014), v(-0.08, ax.y - 0.128, ax.z + 0.05)], 0.005, 0.017, { seg: 6, power: 3 }), DARK, SURF.black));
+    out.push(tag(rbox(0.028, 0.042, 0.054, 0.009, -DROP, ax.y - 0.034, ax.z + 0.008), DARKER, SURF.black));
+    out.push(tag(sweep([v(chainX - 0.014, ax.y - 0.05, ax.z + 0.014), v(chainX - 0.012, ax.y - 0.128, ax.z + 0.05)], 0.005, 0.017, { seg: 6, power: 3 }), DARK, SURF.black));
     out.push(tag(cylX(0.026, 0.026, 0.011, chainX - 0.004, ax.y - 0.066, ax.z + 0.02, 8), 0x3a3d44, SURF.plastic));
     out.push(tag(cylX(0.026, 0.026, 0.011, chainX - 0.004, ax.y - 0.132, ax.z + 0.052, 8), 0x3a3d44, SURF.plastic));
   };
@@ -570,18 +573,18 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
     const W: Geo[] = [];
     for (const s of [1, -1]) {
       // Chainstay, seatstay and the upright that drives the shock: one rigid triangle per side.
-      W.push(tag(sweep(bez(v(s * 0.056, 0, 0), v(s * 0.076, ax.y * 0.45, ax.z * 0.5), v(s * DROP, ax.y, ax.z + 0.014), 4), 0.011, [0.028, 0.026, 0.023, 0.02, 0.018], { seg: 6, power: 2.6 }), st.swing, st.swingSurf));
-      W.push(tag(sweep(bez(v(s * DROP, ax.y + 0.018, ax.z + 0.004), v(s * 0.082, (ax.y + e.y) * 0.5 + 0.014, (ax.z + e.z) * 0.5), v(s * 0.044, e.y, e.z), 4), 0.011, 0.016, { seg: 6 }), st.swing, st.swingSurf));
-      W.push(tag(sweep([v(s * 0.044, e.y + 0.01, e.z), v(s * 0.056, -0.008, 0)], 0.012, 0.021, { seg: 6, power: 2.6 }), st.swing, st.swingSurf));
+      W.push(tag(sweep(bez(v(s * WIDE, 0, 0), v(s * (DROP - 0.004), ax.y * 0.45, ax.z * 0.5), v(s * DROP, ax.y, ax.z + 0.014), 4), 0.012, [0.031, 0.029, 0.026, 0.023, 0.021], { seg: 6, power: 2.6 }), st.swing, st.swingSurf));
+      W.push(tag(sweep(bez(v(s * DROP, ax.y + 0.018, ax.z + 0.004), v(s * (DROP - 0.004), (ax.y + e.y) * 0.5 + 0.014, (ax.z + e.z) * 0.5), v(s * WIDE, e.y, e.z), 4), 0.012, 0.019, { seg: 6 }), st.swing, st.swingSurf));
+      W.push(tag(sweep([v(s * WIDE, e.y + 0.01, e.z), v(s * WIDE, -0.008, 0)], 0.012, 0.024, { seg: 6, power: 2.6 }), st.swing, st.swingSurf));
     }
-    W.push(tag(cylX(0.014, 0.014, 0.1, 0, e.y, e.z, 8), st.hardware, SURF.ano));
+    W.push(tag(cylX(0.015, 0.015, 2 * WIDE + 0.02, 0, e.y, e.z, 8), st.hardware, SURF.ano));
     rearBits(W, ax);
     swing.position.copy(pm);
     put(swing, W, mat);
     rearWheel.root.position.copy(ax);
     swing.add(rearWheel.root);
     inner.add(swing);
-    add(cylX(0.027, 0.027, 0.13, 0, pm.y, pm.z, 10), st.hardware, SURF.ano);
+    add(cylX(0.03, 0.03, 2 * WIDE + 0.03, 0, pm.y, pm.z, 10), st.hardware, SURF.ano);
 
     // Shock: body on the down tube, shaft on the swingarm.
     const sm = shockMount.copy(bb).addScaledVector(dtDir, f.shockAt).addScaledVector(dtN, 0.062);
@@ -615,8 +618,8 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
     }
   } else {
     for (const s of [1, -1]) {
-      add(sweep(bez(v(s * 0.046, bb.y - 0.004, bb.z - 0.02), v(s * 0.08, bb.y * 0.6, bb.z * 0.5), v(s * DROP, 0, 0.014), 4), 0.011, [0.024, 0.021, 0.019, 0.017, 0.016], { seg: 6, power: 2.6 }), paint, fs);
-      add(sweep(bez(v(s * 0.028, ttB.y - 0.014, ttB.z - 0.016), v(s * 0.078, ttB.y * 0.45, ttB.z * 0.42), v(s * DROP, 0.018, 0.006), 4), 0.0105, 0.0145, { seg: 6 }), paint, fs);
+      add(sweep(bez(v(s * 0.05, bb.y - 0.004, bb.z - 0.02), v(s * (DROP + 0.012), bb.y * 0.6, bb.z * 0.62), v(s * DROP, 0, 0.014), 4), 0.012, [0.027, 0.024, 0.022, 0.02, 0.019], { seg: 6, power: 2.6 }), paint, fs);
+      add(sweep(bez(v(s * 0.03, ttB.y - 0.014, ttB.z - 0.016), v(s * (DROP + 0.012), ttB.y * 0.5, ttB.z * 0.62), v(s * DROP, 0.018, 0.006), 4), 0.0115, 0.017, { seg: 6 }), paint, fs);
     }
     rearBits(P, v(0, 0, 0));
     inner.add(rearWheel.root);
@@ -624,17 +627,19 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
   wheels.push(rearWheel);
 
   // --- Drivetrain ----------------------------------------------------------------------------------
-  const PEDAL = 0.162;
+  /** The cranks clear the fat rear end; the pedals sit outboard of them. */
+  const CRANK = WIDE + 0.024;
+  const PEDAL = WIDE + 0.094;
   {
     const C: Geo[] = [];
     for (const s of [1, -1]) {
-      const a = v(s * 0.082, 0, 0);
-      const b = v(s * 0.092, 0, s * -0.17);
+      const a = v(s * CRANK, 0, 0);
+      const b = v(s * (CRANK + 0.008), 0, s * -0.17);
       C.push(tag(sweep(along(a, b, [0, 0.15, 0.85, 1]), [0.011, 0.01, 0.009, 0.01], [0.025, 0.02, 0.016, 0.018], { seg: 6, power: 3 }), 0x33363c, SURF.black));
-      C.push(tag(cylX(0.017, 0.017, 0.022, s * 0.092, 0, s * -0.17, 8), 0x33363c, SURF.black));
+      C.push(tag(cylX(0.017, 0.017, 0.022, s * (CRANK + 0.008), 0, s * -0.17, 8), 0x33363c, SURF.black));
     }
-    C.push(tag(cylX(0.015, 0.015, 0.18, 0, 0, 0, 6), DARK, SURF.black));
-    C.push(tag(cylX(0.027, 0.027, 0.014, -0.09, 0, 0, 8), st.hardware, SURF.ano));
+    C.push(tag(cylX(0.015, 0.015, 2 * CRANK + 0.016, 0, 0, 0, 6), DARK, SURF.black));
+    C.push(tag(cylX(0.027, 0.027, 0.014, -(CRANK + 0.008), 0, 0, 8), st.hardware, SURF.ano));
     // Chainring with a four-arm spider.
     C.push(tag(ringX(0.05, ringR, 16, chainX + 0.003), 0x3a3d44, SURF.black));
     C.push(tag(ringX(0.05, ringR, 16, chainX - 0.003, true), 0x3a3d44, SURF.black));
@@ -676,8 +681,8 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
     steer.position.copy(crown);
     steer.add(front);
     inner.add(steer);
-    const sx = f.dual ? 0.096 : 0.09;
-    const sr = f.dual ? 0.0255 : 0.023;
+    const sx = st.tyreW + (f.dual ? 0.058 : 0.054);
+    const sr = f.dual ? 0.03 : 0.0275;
     const yTop = f.htLen + 0.03;
     const barC = v(0, yTop + 0.036, 0.05);
     const U: Geo[] = [];
@@ -686,7 +691,7 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
     };
     // Crown(s), headset cap and a short, blocky stem.
     blk(rbox(2 * sx + 0.07, 0.044, 0.07, 0.016, 0, -0.008, 0));
-    blk(tube(v(0, -0.03, 0), v(0, 0.016, 0), 0.04, 0.036, 8));
+    blk(tube(v(0, -0.034, 0), v(0, 0.016, 0), 0.046, 0.042, 8));
     if (f.dual) blk(rbox(2 * sx + 0.07, 0.03, 0.07, 0.012, 0, yTop + 0.012, 0));
     blk(tube(v(0, yTop - 0.012, 0), v(0, yTop + 0.006, 0), 0.03, 0.027, 8));
     blk(tube(v(0, yTop + 0.004, 0), v(0, barC.y + 0.026, 0), 0.025, 0.025, 8), DARKER);
@@ -765,17 +770,17 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
     const axY = -a2c;
     const Lw: Geo[] = [];
     for (const s of [1, -1]) {
-      Lw.push(tag(sweep([v(s * sx, lowTop, 0), v(s * sx, lowTop - 0.025, 0), v(s * sx, lerp(lowTop, axY, 0.5), 0), v(s * sx, axY - 0.036, 0.004)], [0.0325, 0.034, 0.0325, 0.029], [0.0325, 0.034, 0.0325, 0.029], { seg: 8 }), st.lowers, SURF.black));
-      Lw.push(tag(tube(v(s * sx, lowTop - 0.004, 0), v(s * sx, lowTop + 0.01, 0), 0.031, 0.027, 8), DARKER, SURF.rubber));
-      Lw.push(tag(rbox(0.034, 0.066, 0.086, 0.012, s * sx, axY, 0.028), st.lowers, SURF.black));
-      Lw.push(tag(tube(v(s * sx, lerp(lowTop, axY, 0.34), 0), v(s * sx, lerp(lowTop, axY, 0.58), 0), 0.0342, 0.0336, 8, 1, true), st.decal, SURF.accent));
+      Lw.push(tag(sweep([v(s * sx, lowTop, 0), v(s * sx, lowTop - 0.025, 0), v(s * sx, lerp(lowTop, axY, 0.5), 0), v(s * sx, axY - 0.04, 0.004)], [0.0385, 0.04, 0.0385, 0.034], [0.0385, 0.04, 0.0385, 0.034], { seg: 8 }), st.lowers, SURF.black));
+      Lw.push(tag(tube(v(s * sx, lowTop - 0.004, 0), v(s * sx, lowTop + 0.012, 0), 0.037, 0.032, 8), DARKER, SURF.rubber));
+      Lw.push(tag(rbox(0.04, 0.074, 0.094, 0.013, s * sx, axY, 0.028), st.lowers, SURF.black));
+      Lw.push(tag(tube(v(s * sx, lerp(lowTop, axY, 0.3), 0), v(s * sx, lerp(lowTop, axY, 0.6), 0), 0.0405, 0.0398, 8, 1, true), st.decal, SURF.accent));
     }
-    const arch = new THREE.TorusGeometry(sx, 0.016, 5, 10, Math.PI);
+    const arch = new THREE.TorusGeometry(sx, 0.019, 5, 10, Math.PI);
     arch.scale(1, 0.72, 1);
     arch.translate(0, lowTop - 0.05, 0.026);
     Lw.push(tag(arch, st.lowers, SURF.black));
     Lw.push(tag(cylX(0.011, 0.011, 2 * sx + 0.046, 0, axY, 0.044, 6), DARKER, SURF.black));
-    Lw.push(tag(rbox(0.032, 0.064, 0.04, 0.009, 0.06, axY + rr * 0.7, 0.044 - rr * 0.66), DARKER, SURF.black));
+    Lw.push(tag(rbox(0.032, 0.064, 0.04, 0.009, sx - 0.036, axY + rr * 0.7, 0.044 - rr * 0.66), DARKER, SURF.black));
     if (st.mudguard) {
       const Rg = sp.wheelRadius + 0.016;
       const pts: V3[] = [];
@@ -788,7 +793,7 @@ export function buildBike(sp: BikeSpec, mats: BikeMats): BikeRig {
       Lw.push(tag(sweep(pts, ws, 0.0025, { seg: 4 }), DARKER, SURF.plastic));
     }
     put(lowers, Lw, mat);
-    const frontWheel = buildWheel(sp, st, false, mats);
+    const frontWheel = buildWheel(sp, st, false, mats, sx - 0.018);
     frontWheel.root.position.set(0, axY, 0.044);
     lowers.add(frontWheel.root);
     front.add(lowers);

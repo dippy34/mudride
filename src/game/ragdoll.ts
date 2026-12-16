@@ -16,13 +16,13 @@ interface Link {
 }
 
 const RADIUS: number[] = [];
-RADIUS[J.hipL] = RADIUS[J.hipR] = 0.11;
-RADIUS[J.shL] = RADIUS[J.shR] = 0.1;
-RADIUS[J.elL] = RADIUS[J.elR] = 0.05;
-RADIUS[J.haL] = RADIUS[J.haR] = 0.05;
-RADIUS[J.knL] = RADIUS[J.knR] = 0.07;
-RADIUS[J.anL] = RADIUS[J.anR] = 0.08;
-RADIUS[J.head] = 0.14;
+RADIUS[J.hipL] = RADIUS[J.hipR] = 0.12;
+RADIUS[J.shL] = RADIUS[J.shR] = 0.11;
+RADIUS[J.elL] = RADIUS[J.elR] = 0.06;
+RADIUS[J.haL] = RADIUS[J.haR] = 0.06;
+RADIUS[J.knL] = RADIUS[J.knR] = 0.08;
+RADIUS[J.anL] = RADIUS[J.anR] = 0.095;
+RADIUS[J.head] = 0.17;
 
 const PAIRS: [number, number][] = [
   [J.shL, J.shR],

@@ -61,7 +61,7 @@ export function kitColors(kit: RiderKit): KitColors {
     // Gloves and shoes carry the accent colour, so hands and feet stay readable from behind.
     gloves: accent,
     shoes: accent,
-    pad: lumHex(pants) > 0.32 ? 0x3a3d45 : 0x595d68,
+    pad: lumHex(pants) > 0.3 ? 0x3a3d45 : 0x8d929c,
     sock: 0xe4e0d4,
     sole: 0xd8d3c4,
     dark: 0x2a2d33,
@@ -354,17 +354,17 @@ export class RiderBody {
       return r;
     };
     const join = (a: TrunkRing, b: TrunkRing): void => sb.band(a.first, b.first, NT + 1, false);
-    const seat = plain(k.pants, 0, -0.085, 0.125, 0.07, 0.085);
-    const hips = plain(k.pants, 0, 0, 0.192, 0.108, 0.128);
-    const waist = plain(k.pants, 0.2, 0, 0.178, 0.106, 0.118);
+    const seat = plain(k.pants, 0, -0.08, 0.11, 0.066, 0.074);
+    const hips = plain(k.pants, 0, 0, 0.176, 0.104, 0.112);
+    const waist = plain(k.pants, 0.2, 0, 0.166, 0.104, 0.108);
     join(seat, hips);
     join(hips, waist);
     // Underside of the seat.
     this.trunkHub = sb.vert(k.pants, SURF.cloth);
     for (let i = 0; i < NT; i++) sb.idx.push(this.trunkHub, seat.first + i, seat.first + i + 1);
-    const tuck = printed(1, 0.2, 0, 0.178, 0.106, 0.118);
-    const hem = printed(1, 0.2, -0.012, 0.19, 0.116, 0.128);
-    const belly = printed(0.66, 0.5, 0, 0.18, 0.12, 0.12);
+    const tuck = printed(1, 0.2, 0, 0.166, 0.104, 0.108);
+    const hem = printed(1, 0.2, -0.014, 0.18, 0.116, 0.12);
+    const belly = printed(0.66, 0.5, 0, 0.176, 0.12, 0.116);
     const chest = printed(0.36, 0.8, 0, 0.204, 0.13, 0.122);
     const yoke = printed(0.15, 1, 0, 0.192, 0.106, 0.11);
     const collar = printed(0, 1, 0.072, 0.092, 0.072, 0.08);
@@ -379,7 +379,7 @@ export class RiderBody {
     sb.band(n0, n1, NL);
     this.neck.push(n0, n1);
     // A small hip pack across the small of the back.
-    this.pack = sb.rigid(merge([tag(rbox(0.18, 0.085, 0.07, 0.026), k.pad, SURF.cloth), tag(rbox(0.1, 0.03, 0.02, 0.008, 0, 0.012, -0.038), k.dark, SURF.cloth)]));
+    this.pack = sb.rigid(merge([tag(rbox(0.2, 0.09, 0.07, 0.03), k.helmet, SURF.cloth), tag(rbox(0.12, 0.026, 0.02, 0.008, 0, 0.014, -0.036), k.dark, SURF.cloth)]));
     // Everything so far is trunk; the chest camera draws only what follows.
     const trunkEnd = sb.idx.length;
 
@@ -468,9 +468,9 @@ export class RiderBody {
           hinge: new THREE.Vector3(),
           stations: [
             st(0, 0, -0.04, [], hub0),
-            st(0, 0, 0, [R(a0, 0.094, 0.104, 0.098)]),
-            st(0, 0.45, 0, [R(a1, 0.094, 0.1, 0.098)]),
-            st(0, 0.8, 0, [R(a2, 0.1), R(p0, 0.1)]),
+            st(0, 0, 0, [R(a0, 0.086, 0.098, 0.09)]),
+            st(0, 0.45, 0, [R(a1, 0.089, 0.096, 0.093)]),
+            st(0, 0.8, 0, [R(a2, 0.097), R(p0, 0.097)]),
             st(0, 0.8, 0.004, [R(p1, 0.072)]),
             st(1, 0, 0, [R(p2, 0.07, 0.068, 0.076)]),
             st(2, 0, 0, [R(p3, 0.072, 0.062, 0.09)]),
@@ -785,9 +785,9 @@ function buildHelmet(k: KitColors): THREE.BufferGeometry {
   shell.translate(0, CY, CZ);
   G.push(tag(shell, k.helmet, SURF.shell));
   // Chin bar, wrapped round from cheek to cheek.
-  const chin = [v(0.124, -0.078, 0.01), v(0.114, -0.098, 0.12), v(0.072, -0.11, 0.204), v(0, -0.114, 0.238), v(-0.072, -0.11, 0.204), v(-0.114, -0.098, 0.12), v(-0.124, -0.078, 0.01)];
-  G.push(tag(sweep(chin, 0.05, 0.03, { seg: 6, power: 2.6, hint: v(0, 1, 0) }), k.helmet, SURF.shell));
-  G.push(tag(rbox(0.08, 0.032, 0.02, 0.006, 0, -0.114, 0.258), k.dark, SURF.plastic));
+  const chin = [v(0.13, -0.066, 0), v(0.126, -0.082, 0.09), v(0.09, -0.092, 0.158), v(0, -0.096, 0.186), v(-0.09, -0.092, 0.158), v(-0.126, -0.082, 0.09), v(-0.13, -0.066, 0)];
+  G.push(tag(sweep(chin, 0.05, 0.027, { seg: 8, power: 4, hint: v(0, 1, 0) }), k.helmet, SURF.shell));
+  G.push(tag(rbox(0.09, 0.028, 0.014, 0.006, 0, -0.098, 0.212), k.dark, SURF.plastic));
   // The face opening, goggles and their mirrored lens.
   G.push(tag(rbox(0.22, 0.11, 0.1, 0.02, 0, -0.022, 0.1), k.dark, SURF.cloth));
   G.push(tag(rbox(0.23, 0.096, 0.05, 0.022, 0, -0.004, 0.156), k.dark, SURF.plastic));

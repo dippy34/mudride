@@ -152,7 +152,7 @@ export interface BikeEvent {
  * Landing grade limits: speed into the ground (m/s), pitch and yaw mismatch (rad). Past `crashVn`
  * (a drop of about two and a half metres to flat ground) nobody rides away.
  */
-export const LAND = { sweetVn: 2.6, sweetPitch: 0.16, sweetYaw: 0.16, cleanVn: 4.4, cleanPitch: 0.36, cleanYaw: 0.36, crashVn: 6.6 };
+export const LAND = { sweetVn: 3.0, sweetPitch: 0.16, sweetYaw: 0.16, cleanVn: 4.4, cleanPitch: 0.36, cleanYaw: 0.36, crashVn: 6.6 };
 
 /** Share of the tyres' grip a full steering input uses in a steady turn. */
 const HOLD_GRIP = 0.92;

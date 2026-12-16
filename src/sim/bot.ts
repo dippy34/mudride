@@ -50,7 +50,7 @@ export class Autopilot {
   /** Preload let go of at the lip of a jump (0..1). The jumps are built for `POP.design`. */
   preload = POP.design;
   /** Distance (m) before the lip at which the preload is released: the front wheel is on the lip. */
-  release = 0.55;
+  release = POP.lead;
   private jumps: Feature[];
 
   constructor(private trail: Trail) {
