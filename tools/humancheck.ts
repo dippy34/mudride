@@ -59,6 +59,7 @@ const LEAD = parseFloat(opt('lead', '0'));
 TUNE.slam = parseFloat(opt('slam', String(TUNE.slam)));
 const WIN = opt('win', '') ? opt('win', '').split(',').map(Number) : null;
 const STEER = opt('steer', 'pwm');
+const CUE = parseFloat(opt('cue', '1.16'));
 const AIRHOLD = args.includes('--airhold');
 const JUMPS = args.includes('--jumps');
 const TRACE = parseFloat(opt('trace', '0'));
@@ -158,8 +159,8 @@ function ride(world: World, bikeId: string, temper: Temper, seed: number): Resul
         brake = 0;
       } else if (temper === 'guided') {
         // Rides flat out and brakes when the HUD's brake cue lights up.
-        if (seenCue > 1.16) braking = true;
-        else if (seenCue < 1.06) braking = false;
+        if (seenCue > CUE) braking = true;
+        else if (seenCue < CUE - 0.1) braking = false;
         brake = braking ? 1 : 0;
         pedal = braking ? 0 : 1;
       } else if (temper === 'casual') {

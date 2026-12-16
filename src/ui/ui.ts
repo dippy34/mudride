@@ -76,7 +76,8 @@ export interface ResultsData {
 }
 
 const TIPS = [
-  'Brake before the corner, not in it. Berms hold far more speed than flat turns.',
+  'When BRAKE flashes by the speed, you are too fast for what comes next. Brake before the corner, not in it.',
+  'Steering: tap to nudge the line, hold through a berm. Berms hold far more speed than flat turns.',
   'Hold Space to crouch into a lip and let go at the top: the bike pops higher and further.',
   'Match the landing: nose down on a downslope, level on a flat. Smooth landings keep your speed.',
   'Let go of a trick before you touch down. Tricks only pay out when you ride away clean.',
@@ -84,6 +85,7 @@ const TIPS = [
   'Medals come from the pace rider. Chase the ghost to find the fast line.',
   'Lean back with Shift to manual through rollers. Lean forward to press the nose into a landing.',
   'Stuck in the trees? Press R to get put back on the trail.',
+  'Steering assist helps hold the line. Turn it down in Settings once the trails feel easy.',
   'The hardtail is quick on the pedals but unforgiving. More travel forgives bigger mistakes.',
 ];
 
@@ -326,7 +328,7 @@ export class UI {
     <div class="h" style="font-size:1.5em;margin-top:.4em">Gamepad</div>
     <div class="help-grid">${HELP_PAD.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>
     <div class="h" style="font-size:1.5em;margin-top:.4em">Trail wisdom</div>
-    <ul class="tips">${TIPS.slice(0, 6).map((t) => `<li>${t}</li>`).join('')}</ul>
+    <ul class="tips">${TIPS.slice(0, 7).map((t) => `<li>${t}</li>`).join('')}</ul>
   </div>
 </div>`);
       case 'loading':
@@ -933,6 +935,7 @@ ${
     if (this.last.brake !== String(s.brake)) {
       this.last.brake = String(s.brake);
       this.q0('brake').classList.toggle('on', s.brake);
+      this.touchEl.querySelector('[data-t="brake"]')?.classList.toggle('cue', s.brake);
     }
     this.text('cp', s.timed ? `CHECKPOINT ${Math.min(s.cp, s.cpTotal)} / ${s.cpTotal}` : 'FREE RIDE');
     const fill = `${(clamp(s.progress, 0, 1) * 100).toFixed(1)}%`;
@@ -1035,6 +1038,8 @@ ${
 
   touchShow(on: boolean): void {
     this.touchEl.classList.toggle('on', on);
+    // The thumbs own the bottom corners, so the HUD moves its readouts up out of the way.
+    this.hudEl.classList.toggle('touchmode', on);
     (this.touchEl.querySelector('[data-t="pedal"]') as HTMLElement).style.display = this.store.data.settings.autoPedal ? 'none' : '';
   }
 

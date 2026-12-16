@@ -1048,6 +1048,75 @@ button {
   min-height: 46px;
   font-size: 1.8vmin;
 }
+@keyframes tbcue {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 77, 61, 0.2);
+    background: rgba(255, 77, 61, 0.32);
+  }
+  45% {
+    box-shadow: 0 0 0 1.6vmin rgba(255, 77, 61, 0.5);
+    background: rgba(255, 77, 61, 0.7);
+  }
+}
+.tb.cue {
+  border-color: #ff4d3d;
+  color: #fff;
+  animation: tbcue 0.5s linear infinite;
+}
+.tb.cue.down {
+  animation: none;
+  background: rgba(255, 90, 54, 0.75);
+  border-color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb.cue {
+    animation: none;
+    background: rgba(255, 77, 61, 0.6);
+  }
+}
+/* With thumbs on the glass the bottom corners belong to the buttons: speed goes under the progress
+   bar, score and trick feed go top right beside the pause button, and the brake cue is the brake
+   button itself. */
+.hud.touchmode .br {
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  top: calc(2.8vh + 16px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+}
+.hud.touchmode .brakecue {
+  display: none;
+}
+.hud.touchmode .speed {
+  font-size: clamp(26px, 8vh, 60px);
+}
+.hud.touchmode .unit {
+  margin-top: 0;
+}
+.hud.touchmode .bl {
+  left: auto;
+  bottom: auto;
+  right: calc(max(9vmin, 46px) + 6vmin);
+  top: 2.6vh;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  text-align: right;
+}
+.hud.touchmode .feed {
+  justify-content: flex-start;
+  min-height: 0;
+}
+.hud.touchmode .hint {
+  bottom: auto;
+  top: calc(2.8vh + 16px + clamp(26px, 8vh, 60px) + 1.2em);
+}
+.hud.touchmode .flash {
+  top: 42%;
+}
 @media (max-width: 900px) {
   .levels-body,
   .garage-body {

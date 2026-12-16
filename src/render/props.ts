@@ -107,6 +107,11 @@ export class Props {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 0.1, 0.62), banner('START', '#f2542d', '#fff8ec', false));
       sign.position.set(0, top - 0.42, 0.03);
       gate.add(sign);
+      // The rider waits behind the gate, so the side they read is the uphill one.
+      const back = sign.clone();
+      back.position.z = -0.03;
+      back.rotation.y = Math.PI;
+      gate.add(back);
       this.group.add(gate);
     }
 
