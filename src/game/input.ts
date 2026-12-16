@@ -43,6 +43,19 @@ const TRICK_KEYS: Record<string, number> = {
 /** Keys the game uses; their default browser behaviour (scrolling, quick find) is suppressed. */
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Slash', 'Quote']);
 
+let padsBlocked = false;
+
+/** Connected gamepads. An embedding frame may forbid the API outright; then there are simply none. */
+export function readPads(): readonly (Gamepad | null)[] {
+  if (padsBlocked || typeof navigator.getGamepads !== 'function') return [];
+  try {
+    return navigator.getGamepads();
+  } catch {
+    padsBlocked = true;
+    return [];
+  }
+}
+
 export class Input {
   readonly state: BikeInput = neutralInput();
   device: Device = 'keyboard';
@@ -155,7 +168,7 @@ export class Input {
     if (this.key('Space', 'Enter')) start = true;
 
     // --- Gamepad ----------------------------------------------------------------------------------
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readPads();
     for (const pad of pads) {
       if (!pad || !pad.connected || pad.mapping !== 'standard') continue;
       const b = (i: number): number => (pad.buttons[i] ? pad.buttons[i].value : 0);

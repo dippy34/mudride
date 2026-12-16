@@ -223,8 +223,8 @@ export class Game {
     this.audio.setVolumes(s.master, s.music, s.sfx);
     this.input.autoPedal = s.autoPedal;
     const unlock = (): void => this.audio.unlock();
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    // Browsers differ on which gesture may start audio, so listen for all of them.
+    for (const ev of ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown']) window.addEventListener(ev, unlock);
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('beforeunload', () => this.store.flush());
     this.resize();

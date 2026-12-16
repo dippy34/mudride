@@ -177,7 +177,7 @@ button {
   gap: 2.2vh;
 }
 .logo {
-  font-size: clamp(54px, 13vh, 150px);
+  font-size: clamp(36px, min(13vh, 15vw), 150px);
   letter-spacing: -0.01em;
   text-shadow: 0 6px 40px rgba(0, 0, 0, 0.45);
 }
@@ -678,7 +678,7 @@ button {
   top: 2.6vh;
 }
 .timer {
-  font-size: clamp(30px, 6vh, 64px);
+  font-size: clamp(24px, min(6vh, 8vw), 64px);
   font-variant-numeric: tabular-nums;
 }
 .hud .delta {
@@ -1100,7 +1100,7 @@ button {
   display: none;
 }
 .hud.touchmode .speed {
-  font-size: clamp(26px, 8vh, 60px);
+  font-size: clamp(26px, min(8vh, 9vw), 60px);
 }
 .hud.touchmode .unit {
   margin-top: 0;
@@ -1143,6 +1143,53 @@ button {
   }
   .progress {
     width: 34vw;
+  }
+}
+/* Tall, narrow windows: a phone held upright or a slim side panel. */
+@media (max-width: 700px) {
+  .page > header {
+    flex-wrap: wrap;
+    gap: 0.5em 0.8em;
+  }
+  .page > header h1 {
+    font-size: clamp(22px, 7.5vw, 44px);
+    white-space: nowrap;
+  }
+  .page > header .sub {
+    order: 3;
+    width: 100%;
+    padding-bottom: 0;
+  }
+  .menu .btn {
+    min-width: min(15em, 78vw);
+  }
+  .foot {
+    right: 7vw;
+  }
+  .progress {
+    top: 1.4vh;
+    width: 70vw;
+  }
+  .hud .tl {
+    top: 4vh;
+  }
+  .hud.touchmode .br {
+    top: calc(1.4vh + 18px);
+  }
+  .hint {
+    white-space: normal;
+    width: max-content;
+    max-width: 88vw;
+    text-align: center;
+  }
+  .flash .big {
+    font-size: clamp(32px, 14vw, 90px);
+  }
+  .intro h1 {
+    font-size: clamp(34px, 13vw, 90px);
+  }
+  .bigtime {
+    font-size: clamp(40px, 15vw, 110px);
   }
 }
 @media (max-height: 520px) {

@@ -105,13 +105,14 @@ export class AudioEngine {
         return;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    // A frame that forbids audio rejects this; the game then simply plays silent.
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => undefined);
   }
 
   suspend(on: boolean): void {
     if (!this.ctx) return;
-    if (on && this.ctx.state === 'running') void this.ctx.suspend();
-    else if (!on && this.ctx.state === 'suspended') void this.ctx.resume();
+    if (on && this.ctx.state === 'running') this.ctx.suspend().catch(() => undefined);
+    else if (!on && this.ctx.state === 'suspended') this.ctx.resume().catch(() => undefined);
   }
 
   setVolumes(master: number, music: number, sfx: number): void {

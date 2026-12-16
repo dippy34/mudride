@@ -2,7 +2,7 @@
 // state; this module only draws it and reports what the player picked.
 import './style.css';
 import { clamp, formatTime } from '../core/math';
-import { Input } from '../game/input';
+import { Input, readPads } from '../game/input';
 import { MEDAL_NAMES, Settings, Store, medalTimes } from '../game/save';
 import { BIKES, BikeSpec } from '../sim/bikes';
 import { LEVELS, LevelDef } from '../sim/levels';
@@ -648,7 +648,7 @@ export class UI {
   /** Gamepad menu navigation; call every frame. */
   pollPad(dt: number): void {
     if (this.screen === 'none' || this.screen === 'loading') return;
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readPads();
     for (const pad of pads) {
       if (!pad || !pad.connected || pad.mapping !== 'standard') continue;
       const b = (i: number): boolean => !!pad.buttons[i] && pad.buttons[i].pressed;
