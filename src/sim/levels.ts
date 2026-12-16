@@ -155,7 +155,7 @@ export const LEVELS: LevelDef[] = [
     seed: 1107,
     hill: { slopeTop: 0.16, slopeBottom: 0.09, slopeNoise: 0.22, descentLength: 820, undAmp: 14, undScale: 580, bowl: 2.2, mountainAmp: 620, mountainScale: 1500, baseAltitude: 420, lakeDepth: 4.5 },
     terrain: { ...baseTerrain },
-    style: { difficulty: 1, treadHalfWidth: 1.35, mix: { flow: 4, jumps: 3, tech: 0.2, chute: 0, switchbacks: 0.5, traverse: 0.8 }, jumpSize: 0.9, gap: [4.5, 8], features: { table: 1, double: 0, drop: 0 }, roughness: 0.3, tread: Surface.Dirt, maxLength: 1700 },
+    style: { difficulty: 1, treadHalfWidth: 1.35, mix: { flow: 4, jumps: 3, tech: 0.2, chute: 0, switchbacks: 0, traverse: 0.8 }, jumpSize: 0.9, gap: [4.5, 8], features: { table: 1, double: 0, drop: 0 }, roughness: 0.3, tread: Surface.Dirt, maxLength: 1700 },
     env: { ...alpineEnv },
     grip: 1,
     natural: { grip: 0.74, rolling: 0.07, drag: 9 },
@@ -172,7 +172,7 @@ export const LEVELS: LevelDef[] = [
     seed: 2203,
     hill: { slopeTop: 0.24, slopeBottom: 0.12, slopeNoise: 0.25, descentLength: 820, undAmp: 17, undScale: 510, bowl: 2.8, mountainAmp: 480, mountainScale: 1300, baseAltitude: 310, lakeDepth: 5 },
     terrain: { ...baseTerrain, midAmp: 6, cragAmount: 0.2 },
-    style: { difficulty: 2, treadHalfWidth: 1.3, mix: { flow: 3, jumps: 3.6, tech: 0.8, chute: 0.3, switchbacks: 0.7, traverse: 0.6 }, jumpSize: 1.0, gap: [5.5, 10], drop: [1, 1.6], features: { table: 1, double: 0.15, drop: 0.18 }, roughness: 0.45, tread: Surface.Dirt, maxLength: 1900 },
+    style: { difficulty: 2, treadHalfWidth: 1.3, mix: { flow: 3.4, jumps: 3.6, tech: 0.6, chute: 0.3, switchbacks: 0, traverse: 0.7 }, jumpSize: 1.0, gap: [5.5, 10], drop: [1, 1.6], features: { table: 1, double: 0.15, drop: 0.18 }, roughness: 0.45, tread: Surface.Dirt, maxLength: 1900 },
     env: {
       ...alpineEnv,
       biome: 'autumn',

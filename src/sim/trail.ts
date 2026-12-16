@@ -259,8 +259,11 @@ function sectionParams(type: SectionType, d: number, soft = 0): SectionParams {
       return { grade: 0.06 + 0.012 * d, thetaMin: 27 * DEG, thetaMax: 70 * DEG, straightMin: 28 + 4 * d, straightMax: 40 + 5 * d, rMin: Math.max(9, 14 - d), rMax: Math.max(14, 22 - d), lenMin: 120, lenMax: 190, berm: 1, hold: false };
     case 'jumps':
       return { grade: 0.08 + 0.014 * d + soft, thetaMin: 0, thetaMax: 82 * DEG, straightMin: 0, straightMax: 0, rMin: 13, rMax: 19, lenMin: 120, lenMax: 190, berm: 1, hold: true };
-    case 'tech':
-      return { grade: 0.12 + 0.02 * d, thetaMin: 14 * DEG, thetaMax: 62 * DEG, straightMin: 24, straightMax: 42, rMin: Math.max(7, 10 - 0.5 * d), rMax: 13, lenMin: 80, lenMax: 135, berm: 0.45, hold: false };
+    case 'tech': {
+      // The first trails keep their rough sections open: wider turns with more of a berm to lean on.
+      const easy = Math.max(0, 3 - d);
+      return { grade: 0.12 + 0.02 * d, thetaMin: 14 * DEG, thetaMax: 62 * DEG, straightMin: 24, straightMax: 42, rMin: Math.max(7, 10 - 0.5 * d) + 3 * easy, rMax: 13 + 3.5 * easy, lenMin: 80, lenMax: 135, berm: 0.45 + 0.2 * easy, hold: false };
+    }
     case 'chute':
       return { grade: 0.27 + 0.03 * d, thetaMin: 0, thetaMax: 40 * DEG, straightMin: 0, straightMax: 0, rMin: 16, rMax: 22, lenMin: 34, lenMax: 58, berm: 0.5, hold: true };
     case 'switchbacks':
@@ -765,6 +768,9 @@ function sizeJump(
 }
 
 /** Design a complete trail for the given hill. Deterministic for a given seed. */
+/** Share of the cornering load the ground can hold that the designed pace uses. */
+const CORNER_USE = 0.75;
+
 export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip = 1): Trail {
   let best: RawPath | null = null;
   for (let attempt = 0; attempt < 24; attempt++) {
@@ -841,15 +847,17 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
   const vCorner = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const k = Math.abs(t.kappa[i]);
-    // Flat corners depend on tyre grip; a berm carries most of the load itself.
-    const latMax = lerp(6.0 * grip, 11.2 * (0.5 + 0.5 * grip), clamp(path.berm[i], 0, 1));
+    // Flat corners depend on tyre grip; a berm carries most of the load itself. The pace is set at
+    // `CORNER_USE` of what the ground can hold, which leaves a rider who is a little too fast, or on
+    // a bike with less grip than the reference, room to get round.
+    const latMax = CORNER_USE * lerp(6.0 * grip, 11.2 * (0.5 + 0.5 * grip), clamp(path.berm[i], 0, 1));
     vCorner[i] = k > 1e-4 ? Math.sqrt(latMax / k) : 60;
     vCorner[i] = Math.min(vCorner[i], (9.6 + 2.2 * style.difficulty) * (0.4 + 0.6 * grip));
   }
   // The pace is that of a rider who keeps pedalling at a steady effort: coasting falls behind it,
   // so speed for the features has to be worked for, and the tight corners have to be braked for.
   const effort = clamp(0.5 + 0.06 * style.difficulty, 0.5, 0.8);
-  const braking = 4.6 * (0.35 + 0.65 * grip);
+  const braking = 3.2 * (0.35 + 0.65 * grip);
   const v = t.vDesign;
   v[0] = 3;
   for (let i = 1; i < n; i++) {
@@ -1254,6 +1262,12 @@ export function generateTrail(hill: Hill, style: TrailStyle, seed: number, grip 
       t.halfWidth[i] = lerp(style.treadHalfWidth + 1.1, t.halfWidth[i], smoothstep(8 / DS, 22 / DS, i));
     }
     addFeature({ kind: 'finish', s0: t.finishS - 2, s1: t.length });
+  }
+
+  // Tight corners are dug wider: room to set up, and to be a little off the line.
+  for (let i = 0; i < n; i++) {
+    const tight = smoothstep(1 / 30, 1 / 12, Math.abs(t.kappa[i]));
+    if (tight > 0) t.halfWidth[i] = Math.max(t.halfWidth[i], style.treadHalfWidth + 0.9 * tight);
   }
 
   // Width changes ease in over a few metres.

@@ -58,10 +58,14 @@ function trailClearance(trail: Trail, s: number, d: number, difficulty: number):
   // Easy trails run through a wide corridor; hard ones thread between the trunks.
   const ease = 1 - clamp((difficulty - 1) / 4, 0, 1);
   let c = Math.max(trail.halfWidth[i], trail.bermCrest[i]) + lerp(2.6, 4.2, ease);
-  // Extra room on the outside of bends, where a rider who is too fast ends up.
-  const k = trail.kappa[i];
-  const v = trail.vDesign[i];
-  if (k * d < 0) c += clamp((Math.abs(k) * v * v) / 9, 0, 1) * lerp(1.2, 2.6, ease);
+  // Run-off. On the outside of a tight bend, and for a few metres past it, the ground is open well
+  // beyond the tread: a rider who arrives too fast loses time in the rough instead of meeting a trunk.
+  let kOut = 0;
+  for (let j = 0; j <= 36; j += 4) {
+    const kj = trail.kappa[Math.max(0, i - j)];
+    if (kj * d < 0) kOut = Math.max(kOut, Math.abs(kj));
+  }
+  c += smoothstep(1 / 34, 1 / 14, kOut) * lerp(7, 8, ease);
   const f = trail.featureAt(s);
   if (f && (f.kind === 'table' || f.kind === 'double' || f.kind === 'drop')) c += 1.2;
   if (s < 30 || s > trail.finishS - 40) c += 4;

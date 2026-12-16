@@ -19,6 +19,8 @@ export interface RunFeature {
   /** Position among the trail's tables, doubles and drops, in riding order. */
   index: number;
   kind: JumpKind;
+  /** Arc length where the feature begins (the foot of the face, the start of a drop's shelf). */
+  s0: number;
   /** Arc length of the lip, of the landing sweet spot and of the landing ramp (knuckle to run-out). */
   lipS: number;
   landS: number;
@@ -42,7 +44,8 @@ export type SessionEvent =
   | { type: 'crash'; reason: CrashReason; speed: number }
   /** `penalty`: seconds added to the clock; `feature`: the feature the rider was put back before, or -1. */
   | { type: 'respawn'; penalty: number; feature: number }
-  | { type: 'offcourse'; on: boolean }
+  /** `cut`: the rider came down on a later part of the trail instead of riding to it. */
+  | { type: 'offcourse'; on: boolean; cut?: boolean }
   | { type: 'bike'; ev: BikeEvent }
   | { type: 'trick'; ev: TrickEvent }
   /** A feature is coming up (about 40 m before its lip). `speed` is what it was built for (m/s). */
@@ -57,6 +60,12 @@ export const RESET_PENALTY = 3;
 /** How far before its lip a feature is announced, and how far before it a reset puts the rider (m). */
 const ANNOUNCE_DIST = 40;
 const RESET_DIST = 28;
+/** A crash puts the rider back before the same spot this many times in a row; after that they are waved past it. */
+const CRASH_TRIES = 3;
+/** Crashes this close together along the trail (m) count as the same spot. */
+const SAME_SPOT = 30;
+/** Turning up this far (m) ahead of the part of the trail ridden so far is a cut, not progress. */
+const CUT_DIST = 45;
 /** Shortest flight (s) that is worth a landing verdict of its own. */
 const MIN_AIR = 0.35;
 
@@ -110,6 +119,12 @@ export class Session {
   /** Seconds of reset penalties in this run. */
   penaltyTime = 0;
   private safeTimer = 0;
+  /** Feature the last crash belonged to (-1: none) and where along the trail it happened. */
+  private crashFeature = -1;
+  private crashFeature0 = -2;
+  private crashS = -1e9;
+  /** Crashes in a row at the same feature or the same spot. */
+  private crashRun = 0;
   /** Feature announced last, feature the bike is in the air over, and the one resolved last (with its age). */
   private announced = -1;
   private attempt = -1;
@@ -129,6 +144,7 @@ export class Session {
       this.featureList.push({
         index: this.featureList.length,
         kind: f.kind,
+        s0: Math.min(f.s0, lipS),
         lipS,
         landS,
         rampS0: f.rampS0 ?? landS - 1,
@@ -164,6 +180,10 @@ export class Session {
     this.finishTime = 0;
     this.crashes = 0;
     this.crashTimer = 0;
+    this.crashFeature = -1;
+    this.crashFeature0 = -2;
+    this.crashS = -1e9;
+    this.crashRun = 0;
     this.offCourse = false;
     this.offCourseTime = 0;
     this.maxSpeed = 0;
@@ -193,23 +213,6 @@ export class Session {
     }
   }
 
-  /** True where a respawn would leave the rider enough room before the next feature. */
-  private isSafeSpot(s: number): boolean {
-    const trail = this.world.trail;
-    for (const f of trail.features) {
-      if (f.kind === 'rockgarden') {
-        if (s > f.s0 - 6 && s < f.s1 + 4) return false;
-        continue;
-      }
-      if (f.kind !== 'table' && f.kind !== 'double' && f.kind !== 'drop') continue;
-      // About two seconds of run-in at the pace the feature was built for.
-      const runIn = Math.max(14, 2 * trail.sample(trail.vDesign, f.s0));
-      const end = (f.rampS1 ?? f.landS ?? f.s1) + 8;
-      if (s > f.s0 - runIn && s < end) return false;
-    }
-    return true;
-  }
-
   /** Put the bike on the centre line at s, rolling, and clear everything a crash leaves behind. */
   private placeAt(s: number, speed: number): void {
     const trail = this.world.trail;
@@ -231,20 +234,81 @@ export class Session {
     for (const f of this.featureList) if (f.lipS > s) this.open[f.index] = true;
   }
 
-  /** Back on the trail after a crash or a wrong turn: the last safe spot, rolling. */
+  /** Where a rider is put to line up for a feature: a run-in before its lip, clear of the landing before it. */
+  private runIn(target: number): number {
+    const trail = this.world.trail;
+    const f = this.featureList[target];
+    let s = f.lipS - RESET_DIST;
+    if (target > 0) s = Math.max(s, this.featureList[target - 1].rampS1 + 6);
+    return clamp(s, trail.startS, Math.max(trail.startS, f.lipS - 8));
+  }
+
+  /**
+   * Back on the trail after a crash or a wrong turn, rolling.
+   *
+   * A crash on a feature puts the rider on its run-in at the pace it was built for. Anything else
+   * puts them a little before where the tyres last had the tread, slow enough for what comes next.
+   * Nobody is left to fail at the same place for ever: the third crash in a row at one feature or
+   * one spot waves the rider past it.
+   */
   respawn(): void {
     const trail = this.world.trail;
-    let s = clamp(this.lastSafeS - 3, trail.startS, trail.finishS - 5);
-    // Walk back to a spot that is not in the middle of a feature.
-    for (let i = 0; i < 160 && !this.isSafeSpot(s) && s > trail.startS + 1; i++) s -= 2;
-    s = Math.max(trail.startS, s);
-    // Rolling restart. Ahead of a jump the rider needs the pace the jump was built for.
-    const vd = trail.sample(trail.vDesign, s);
-    let speed = Math.min(vd * 0.85, 11);
-    for (const f of this.featureList) if (f.lipS > s && f.lipS - s < 80) speed = Math.max(speed, vd * 0.97);
+    const list = this.featureList;
+    const past = this.crashRun >= CRASH_TRIES;
+    let target = -1;
+    let s: number;
+    if (this.crashFeature >= 0) {
+      if (past) s = list[this.crashFeature].rampS1 + 6;
+      else {
+        target = this.crashFeature;
+        s = this.runIn(target);
+      }
+    } else {
+      s = past ? Math.max(this.crashS, this.lastSafeS) + 12 : this.lastSafeS - 6;
+    }
+    this.crashFeature = -1;
+    if (past) this.crashRun = 0;
+    s = clamp(s, trail.startS, trail.finishS - 5);
+    // The middle of a feature or of a rock garden is no place to start from.
+    for (let pass = 0; pass < 8 && target < 0; pass++) {
+      let moved = false;
+      for (const f of list) {
+        if (s <= f.lipS - RESET_DIST || s >= f.rampS1 + 6) continue;
+        if (s > f.rampS0 && (past || !this.open[f.index])) {
+          // On the way out of a landing that is behind the rider: carry on from the end of it.
+          s = f.rampS1 + 6;
+          moved = true;
+        } else {
+          target = f.index;
+          s = this.runIn(target);
+        }
+        break;
+      }
+      if (target >= 0) break;
+      for (const f of trail.features) {
+        if (f.kind !== 'rockgarden' || s <= f.s0 - 6 || s >= f.s1 + 4) continue;
+        s = past ? f.s1 + 4 : f.s0 - 8;
+        moved = true;
+        break;
+      }
+      s = clamp(s, trail.startS, trail.finishS - 5);
+      if (!moved) break;
+    }
+    let speed: number;
+    if (target >= 0) {
+      // Lined up for a feature: the pace it was built for.
+      speed = trail.sample(trail.vDesign, s) * 0.98;
+    } else {
+      // Open trail: a touch under its pace, and no faster than what the next seconds can take.
+      let slowest = trail.sample(trail.vDesign, s);
+      for (let k = 1; k <= 6; k++) slowest = Math.min(slowest, trail.sample(trail.vDesign, Math.min(trail.length, s + k * 5)));
+      speed = Math.min(trail.sample(trail.vDesign, s) * 0.9, slowest * 0.95, 12);
+    }
     if (s <= trail.startS + 1) speed = 0;
     this.placeAt(s, speed);
-    this.events.push({ type: 'respawn', penalty: 0, feature: -1 });
+    if (past) this.progress = Math.max(this.progress, s);
+    this.lastSafeS = s;
+    this.events.push({ type: 'respawn', penalty: 0, feature: target });
   }
 
   /**
@@ -257,16 +321,16 @@ export class Session {
     const trail = this.world.trail;
     let target = -1;
     for (const f of this.featureList) if (f.lipS - ANNOUNCE_DIST <= this.progress) target = f.index;
+    this.crashFeature = -1;
+    this.crashRun = 0;
     if (target < 0) {
+      this.lastSafeS = trail.startS;
       this.respawn();
       this.events.pop();
     } else {
-      const f = this.featureList[target];
-      let s = f.lipS - RESET_DIST;
-      if (target > 0) s = Math.max(s, this.featureList[target - 1].rampS1 + 6);
-      s = clamp(s, trail.startS, Math.max(trail.startS, f.lipS - 8));
+      const s = this.runIn(target);
       this.placeAt(s, s <= trail.startS + 1 ? 0 : trail.sample(trail.vDesign, s) * 0.98);
-      this.lastSafeS = Math.min(this.lastSafeS, s);
+      this.lastSafeS = s;
     }
     this.time += RESET_PENALTY;
     this.penaltyTime += RESET_PENALTY;
@@ -393,24 +457,26 @@ export class Session {
       if (index < 0) for (const f of this.featureList) if (this.open[f.index] && this.s > f.lipS - 2 && this.s < f.rampS1 + 4) index = f.index;
       this.attempt = -1;
       if (index >= 0) this.resolve(this.featureList[index], 'crashed');
+      // The same feature or the same spot again?
+      const same = index >= 0 ? index === this.crashFeature0 : this.crashFeature0 < 0 && Math.abs(this.s - this.crashS) < SAME_SPOT;
+      this.crashRun = same ? this.crashRun + 1 : 1;
+      this.crashFeature = this.crashFeature0 = index;
+      this.crashS = this.s;
       return;
     }
     bike.events.length = 0;
 
-    // Trail coordinates. A local search around the legitimate progress keeps this continuous.
+    // Trail coordinates. The search starts around the legitimate progress, which keeps it continuous
+    // where the trail doubles back on itself.
     trail.locate(bike.x, bike.z, this.progress, loc);
-    let onCourse = loc.dist < 28;
-    if (onCourse) {
-      this.s = loc.s;
-      this.d = loc.d;
-      if (loc.s > this.progress && loc.s - this.progress < 45) this.progress = loc.s;
-    } else {
-      trail.locate(bike.x, bike.z, -1, loc);
-      this.s = loc.s;
-      this.d = loc.d;
-      // Rejoining close to where we left is fine; popping out further down the hill is a cut.
-      if (Math.abs(loc.s - this.progress) < 45 && loc.dist < 28) onCourse = true;
-    }
+    this.s = loc.s;
+    this.d = loc.d;
+    const ahead = loc.s - this.progress;
+    // On course means near the trail at the part of it the rider has reached by riding it. Coming
+    // down on a later stretch (flying off a corner onto the trail below) is a cut.
+    const cut = loc.dist < 28 && ahead >= CUT_DIST;
+    const onCourse = loc.dist < 28 && Math.abs(ahead) < CUT_DIST;
+    if (onCourse && ahead > 0) this.progress = loc.s;
 
     // Features: announce the next one, follow the attempt, and settle the ones left behind.
     if (tookOff) {
@@ -434,14 +500,11 @@ export class Session {
       }
     }
 
-    // Safe respawn spot bookkeeping.
+    // Where the tyres last had the tread under control: a respawn starts from there.
     const hw = trail.sample(trail.halfWidth, this.s);
     if (bike.onGround && bike.contact[0] && bike.contact[1] && Math.abs(this.d) < hw + 0.9 && onCourse && bike.speed > 1.5) {
       this.safeTimer += dt;
-      if (this.safeTimer > 0.6 && this.isSafeSpot(this.s) && Math.abs(this.s - this.progress) < 10) {
-        this.lastSafeS = this.s;
-        this.safeTimer = 0;
-      }
+      if (this.safeTimer > 0.4 && Math.abs(this.s - this.progress) < 10) this.lastSafeS = this.s;
     } else {
       this.safeTimer = 0;
     }
@@ -452,11 +515,12 @@ export class Session {
     const lost = !onCourse || Math.abs(this.d) > 38 || !this.world.terrain.inside(bike.x, bike.z, 12);
     if (lost) {
       this.offCourseTime += dt;
-      if (!this.offCourse && this.offCourseTime > 1.2) {
+      // A cut is called at once; a rider who has merely wandered off gets time to find the way back.
+      if (!this.offCourse && this.offCourseTime > (cut ? 0.3 : 1.2)) {
         this.offCourse = true;
-        this.events.push({ type: 'offcourse', on: true });
+        this.events.push({ type: 'offcourse', on: true, cut });
       }
-      if (this.offCourseTime > 6 || !this.world.terrain.inside(bike.x, bike.z, 6)) this.respawn();
+      if (this.offCourseTime > (cut ? 1.4 : 6) || !this.world.terrain.inside(bike.x, bike.z, 6)) this.respawn();
     } else {
       this.offCourseTime = 0;
       if (this.offCourse) {

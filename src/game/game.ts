@@ -715,7 +715,10 @@ export class Game {
       this.fpsFrames = 0;
       this.fpsTime = 0;
     }
-    this.input.update(dt, this.session ? !this.session.bike.onGround : false);
+    // A wheel skipping over a rock is not a jump: the left hand turns to tricks only once the bike has left the ground for good.
+    const rider = this.session ? this.session.bike : null;
+    this.input.steerSens = this.store.data.settings.steerSens ?? 1;
+    this.input.update(dt, rider !== null && !rider.onGround && rider.airTime > 0.07);
     this.ui.pollPad(dt);
     if (this.input.take('mute')) {
       this.audio.setMuted(!this.audio.muted);
@@ -898,10 +901,11 @@ export class Game {
           if (live) {
             this.audio.play('respawn');
             this.ui.hint(null);
+            if (ev.penalty > 0) this.ui.feed(`Reset  +${ev.penalty} s`, 'bad');
           }
           break;
         case 'offcourse':
-          if (live && ev.on) this.ui.feed('Off course', 'bad');
+          if (live && ev.on) this.ui.feed(ev.cut ? 'Cut the course' : 'Off course', 'bad');
           break;
         case 'bike':
           this.onBikeEvent(ev.ev, live);
@@ -945,6 +949,10 @@ export class Game {
       }
       case 'hop':
         if (live) this.audio.play('hop', clamp(ev.a, 0, 1));
+        break;
+      case 'pump':
+        // Speed won from the back of a roller or a landing (ev.a, in m/s).
+        if (live && ev.a > 0.3) this.ui.feed(`Pump  +${(ev.a * (s.mph ? 2.23694 : 3.6)).toFixed(1)} ${s.mph ? 'mph' : 'km/h'}`, 'good');
         break;
       case 'bottom':
         if (live) {
@@ -1388,7 +1396,8 @@ export class Game {
         this.handleEvents(true);
       }
     } else if (session.state === 'running' && wantRespawn) {
-      session.respawn();
+      // The rider's own reset: back to the run-in of the last feature, for a few seconds on the clock.
+      session.resetToFeature();
       this.handleEvents(true);
     }
     this.ui.touchShow(input.device === 'touch');

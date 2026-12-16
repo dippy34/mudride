@@ -1071,6 +1071,77 @@ button {
   min-height: 46px;
   font-size: 1.8vmin;
 }
+/* Thumb pads: the left one rides, the right one moves the rider's weight. */
+.tpad {
+  --pad: clamp(132px, 36vmin, 240px);
+  position: absolute;
+  bottom: 4vmin;
+  width: var(--pad);
+  height: var(--pad);
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  background: rgba(13, 16, 21, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.26);
+  color: rgba(255, 255, 255, 0.72);
+  font: 800 clamp(10px, 2vmin, 15px) var(--body);
+  letter-spacing: 0.06em;
+}
+.tpad[data-pad='l'] {
+  left: 3vmin;
+}
+.tpad[data-pad='r'] {
+  right: 3vmin;
+}
+.tpad.down {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.tpad i {
+  position: absolute;
+  font-style: normal;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.tpad .tp-n {
+  left: 50%;
+  top: 12%;
+}
+.tpad .tp-s {
+  left: 50%;
+  top: 88%;
+}
+.tpad .tp-w {
+  left: 12%;
+  top: 50%;
+}
+.tpad .tp-e {
+  left: 88%;
+  top: 50%;
+}
+.tknob {
+  position: absolute;
+  left: 30%;
+  top: 30%;
+  width: 40%;
+  height: 40%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+.tpad.down .tknob {
+  background: rgba(255, 90, 54, 0.6);
+  border-color: #fff;
+}
+.tpad [data-t='brake'].cue {
+  color: #ff4d3d;
+  text-shadow: 0 0 1.2vmin rgba(255, 77, 61, 0.9);
+}
+.tb[data-t='jump'] {
+  right: calc(clamp(132px, 36vmin, 240px) + 7vmin);
+  bottom: 6vmin;
+}
 @keyframes tbcue {
   0%,
   100% {

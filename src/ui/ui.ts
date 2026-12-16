@@ -396,18 +396,64 @@ export class UI {
   }
 
   private buildTouch(): HTMLElement {
+    // Two thumb pads and a jump button. The left pad rides (up pedals, down brakes, sideways steers;
+    // in the air it throws tricks); the right pad is the rider's weight (and pitch and spin in the air).
     const el = h(`
 <div class="touch">
-  <div class="tb big" data-t="left" style="left:3vmin;bottom:5vmin">◀</div>
-  <div class="tb big" data-t="right" style="left:23vmin;bottom:5vmin">▶</div>
-  <div class="tb big" data-t="brake" style="right:3vmin;bottom:5vmin">BRAKE</div>
-  <div class="tb" data-t="hop" style="right:23vmin;bottom:5vmin">HOP</div>
-  <div class="tb" data-t="flip" style="right:6vmin;bottom:25vmin">FLIP</div>
-  <div class="tb" data-t="trick" style="right:22vmin;bottom:22vmin">TRICK</div>
-  <div class="tb sm" data-t="pedal" style="left:14vmin;bottom:25vmin">GO</div>
+  <div class="tpad" data-pad="l"><i class="tp-n">▲<small data-t="pedal"> GO</small></i><i class="tp-s" data-t="brake">▼ BRAKE</i><i class="tp-w">◀</i><i class="tp-e">▶</i><b class="tknob"></b></div>
+  <div class="tpad" data-pad="r"><i class="tp-n">FWD</i><i class="tp-s">BACK</i><i class="tp-w">⟲</i><i class="tp-e">⟳</i><b class="tknob"></b></div>
+  <div class="tb big" data-t="jump">JUMP</div>
   <div class="tb sm" data-t="reset" style="right:3vmin;top:12vmin">RESET</div>
   <div class="tb sm" data-t="pause" style="right:3vmin;top:2vmin">II</div>
 </div>`);
+    const touch = this.input.touch;
+    el.querySelectorAll<HTMLElement>('.tpad').forEach((pad) => {
+      const left = pad.dataset.pad === 'l';
+      const knob = pad.querySelector('.tknob') as HTMLElement;
+      let finger = -1;
+      /** Thumb position to a -1..1 square around the middle of the pad (x right, y up); null lets go. */
+      const move = (e: PointerEvent | null): void => {
+        let x = 0;
+        let y = 0;
+        if (e) {
+          const r = pad.getBoundingClientRect();
+          const reach = r.width * 0.36;
+          x = clamp((e.clientX - (r.left + r.width * 0.5)) / reach, -1, 1);
+          y = clamp((r.top + r.height * 0.5 - e.clientY) / reach, -1, 1);
+        }
+        if (left) {
+          touch.lx = x;
+          touch.ly = y;
+        } else {
+          touch.rx = x;
+          touch.ry = y;
+        }
+        knob.style.transform = `translate(${(x * 90).toFixed(1)}%, ${(-y * 90).toFixed(1)}%)`;
+        pad.classList.toggle('down', e !== null);
+      };
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.input.device = 'touch';
+        finger = e.pointerId;
+        try {
+          pad.setPointerCapture(e.pointerId);
+        } catch {
+          /* not capturable */
+        }
+        move(e);
+      });
+      pad.addEventListener('pointermove', (e) => {
+        if (e.pointerId === finger) move(e);
+      });
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        pad.addEventListener(ev, (e) => {
+          if ((e as PointerEvent).pointerId !== finger) return;
+          finger = -1;
+          move(null);
+        });
+      }
+      pad.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
     el.querySelectorAll<HTMLElement>('.tb').forEach((b) => {
       const key = b.dataset.t as string;
       const set = (down: boolean): void => {
@@ -417,7 +463,9 @@ export class UI {
         } else if (key === 'reset') {
           if (down) this.input.push('respawn');
         } else {
-          (this.input.touch as Record<string, boolean>)[key] = down;
+          // The jump button also gets the rider back up after a crash, as the space bar does.
+          touch.jump = down;
+          if (down) this.input.push('confirm');
         }
       };
       b.addEventListener('pointerdown', (e) => {

@@ -114,7 +114,7 @@ export interface PhysWorld {
  * that ends a landing in a crash; `airAssist` (1/s^2) and `airAssistMax` (rad/s^2) set how much
  * the bike eases its own nose towards the landing when the rider does nothing.
  */
-export const TUNE = { slam: 4.0, airAssist: 4, airAssistMax: 2 };
+export const TUNE = { slam: 5.0, airAssist: 4, airAssistMax: 2 };
 
 export type CrashReason = 'landing' | 'slam' | 'head' | 'loopout' | 'endo' | 'washout' | 'tree' | 'rock' | 'sideways' | 'trick' | 'water';
 
@@ -152,16 +152,16 @@ export interface BikeEvent {
  * Landing grade limits: speed into the ground (m/s), pitch and yaw mismatch (rad). Past `crashVn`
  * (a drop of about two and a half metres to flat ground) nobody rides away.
  */
-export const LAND = { sweetVn: 3.0, sweetPitch: 0.16, sweetYaw: 0.16, cleanVn: 4.4, cleanPitch: 0.36, cleanYaw: 0.36, crashVn: 6.6 };
+export const LAND = { sweetVn: 3.0, sweetPitch: 0.16, sweetYaw: 0.16, cleanVn: 4.4, cleanPitch: 0.36, cleanYaw: 0.36, crashVn: 7.6 };
 
 /** Share of the tyres' grip a full steering input uses in a steady turn. */
 const HOLD_GRIP = 0.92;
 /** Tightest turn the bars allow (m); it sets the steering below a jogging pace. */
 const TURN_RADIUS_MIN = 2.3;
 /** Steering key ramp (1/s): leaning in, coming back upright, and passing through upright to the other side. */
-const STEER_ATTACK = 5;
-const STEER_RELEASE = 1 / 0.15;
-const STEER_REVERSE = 1 / 0.085;
+export const STEER_ATTACK = 5;
+export const STEER_RELEASE = 1 / 0.15;
+export const STEER_REVERSE = 1 / 0.085;
 /** How closely the lean follows the command (1/s). */
 const LEAN_FOLLOW = 26;
 /** Slides: pull of the heading towards the direction of travel (1/s) and the angles (rad) the back steps out. */
@@ -185,10 +185,17 @@ export const PRELOAD_TIME = 1;
 const PUMP_TIME = 0.5;
 const PUMP_GAIN = 0.9;
 const PUMP_POP = 0.45;
-/** Air: pitch rate at full weight shift (rad/s), how fast it builds (rad/s^2) and how fast it settles hands-off (s). */
+/**
+ * Air: pitch rate at full weight shift (rad/s), how fast it builds (rad/s^2) and how fast it settles
+ * hands-off (s). The build-up starts at `AIR_PITCH_SOFT` of its full strength and reaches it after
+ * `AIR_PITCH_GROW` seconds of holding, so a tap of a key trims the nose by a few degrees and a hold
+ * still winds up into a flip.
+ */
 export const AIR_PITCH_RATE = 7.3;
 const AIR_PITCH_ACCEL = 18;
-const AIR_SETTLE = 0.14;
+const AIR_PITCH_SOFT = 0.35;
+const AIR_PITCH_GROW = 0.25;
+const AIR_SETTLE = 0.1;
 
 /** Height of the centre of mass above the axle line with the suspension extended. */
 export const COM_HEIGHT = 0.72;
@@ -302,6 +309,8 @@ export class Bike {
   private stopTime = 0;
   private pumpTime = 0;
   private noseHold = 0;
+  /** Seconds the weight has been held off centre in the air. */
+  private airLeanTime = 0;
   /** Slope of the ground along the heading, averaged over the last second or so of riding. */
   private slopeAvg = 0;
   /** Last ground normal (average of contacts). */
@@ -430,6 +439,7 @@ export class Bike {
     this.stopTime = 0;
     this.pumpTime = 0;
     this.noseHold = 0;
+    this.airLeanTime = 0;
     this.slopeAvg = this.pitch;
     this.events.length = 0;
   }
@@ -922,6 +932,7 @@ export class Bike {
       let kp = 700;
       // Weight forward has to be held for a moment before the rear wheel comes up, so a quick push
       // is a pump and a hold is a nose wheelie.
+      this.airLeanTime = 0;
       this.noseHold = fwdLean > 0.2 ? this.noseHold + h : 0;
       const nose = fwdLean * smoothstep(0.12, 0.32, this.noseHold) * (1 - cornering);
       if (inp.lean < -0.2 && rearC) {
@@ -946,8 +957,11 @@ export class Bike {
       torque += clamp(kp * err - 190 * this.pitchRate, -limit, limit);
     } else if (Math.abs(inp.lean) > 0.05) {
       // In the air the weight turns the bike: a tap trims the nose, a hold is a flip.
-      this.pitchRate = approach(this.pitchRate, -inp.lean * AIR_PITCH_RATE * sp.airControl, AIR_PITCH_ACCEL * sp.airControl * h);
+      this.airLeanTime += h;
+      const build = AIR_PITCH_ACCEL * clamp(AIR_PITCH_SOFT + this.airLeanTime / AIR_PITCH_GROW, AIR_PITCH_SOFT, 1);
+      this.pitchRate = approach(this.pitchRate, -inp.lean * AIR_PITCH_RATE * sp.airControl, build * sp.airControl * h);
     } else {
+      this.airLeanTime = 0;
       // Hands off, the rotation settles and a light touch of help eases the nose towards the arc and
       // then the landing. Matching the landing properly is up to the rider.
       let target = gamma * 0.8;
